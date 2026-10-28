@@ -90,10 +90,8 @@ four:
 With `ELEVENLABS_API_KEY` set, both sides are voiced (Eric as the rep, Sarah as
 the prospect). Interim text streams in while each line plays, the way live STT
 does, and the engine only gets the final line once its audio finishes. Clips are
-cached in `.cache/tts/`, which is committed, so the demos play voiced on a fresh
-clone with no ElevenLabs key. A key is needed only to voice new or edited lines;
-`bun run tts:warm` pre-renders them. With no key and no cache, pacing comes from
-the length of the text.
+cached in `.cache/tts/`, and `bun run tts:warm` pre-renders them. Without the
+key, pacing comes from the length of the text.
 
 ## Replay and evaluation
 
