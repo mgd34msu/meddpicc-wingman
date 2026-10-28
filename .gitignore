@@ -1,5 +1,5 @@
 node_modules/
-.cache/tts/*.tmp-*
+.cache/
 .env
 *.local
 report*.json
