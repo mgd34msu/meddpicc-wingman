@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>MEDDPICC Wingman</title>
+<style>
+  :root {
+    --bg: #0e1116;
+    --panel: #161b23;
+    --panel2: #1c232e;
+    --border: #2a3342;
+    --text: #e6ebf2;
+    --muted: #8b97a8;
+    --accent: #4da3ff;
+    --open: #3a4556;
+    --warm: #e8a33d;
+    --good: #3ecf8e;
+    --bad: #e05d5d;
+    font-size: 15px;
+  }
+  * { box-sizing: border-box; margin: 0; }
+  body {
+    background: var(--bg); color: var(--text);
+    font-family: "Inter", system-ui, -apple-system, sans-serif;
+    height: 100vh; display: flex; flex-direction: column; overflow: hidden;
+    padding: 0 16px;
+  }
+  header {
+    display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+    padding: 12px 4px; border-bottom: 1px solid var(--border);
+  }
+  header h1 { font-size: 1.05rem; font-weight: 700; letter-spacing: .02em; }
+  .badge {
+    font-size: .68rem; font-weight: 700; padding: 3px 8px; border-radius: 999px;
+    letter-spacing: .06em;
+  }
+  .badge.live { background: #103a26; color: var(--good); }
+  .spacer { flex: 1; }
+  button {
+    background: var(--panel2); color: var(--text); border: 1px solid var(--border);
+    border-radius: 8px; padding: 7px 12px; font-size: .8rem; cursor: pointer;
+    font-weight: 600;
+  }
+  button:hover { border-color: var(--accent); }
+  select {
+    background: var(--panel2); color: var(--text); border: 1px solid var(--border);
+    border-radius: 8px; padding: 7px 8px; font-size: .78rem; font-weight: 600; max-width: 220px;
+  }
+  button.active { background: #15314d; border-color: var(--accent); color: var(--accent); }
+  .meta { font-size: .72rem; color: var(--muted); white-space: nowrap; }
+  .threshold { display: flex; align-items: center; gap: 6px; font-size: .72rem; color: var(--muted); }
+  input[type="range"] { width: 90px; accent-color: var(--accent); }
+
+  main { flex: 1; display: grid; grid-template-columns: minmax(260px, 1fr) minmax(0, 2.2fr); gap: 14px; padding: 14px 0; min-height: 0; }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; overflow-y: auto; } body { overflow: auto; height: auto; } }
+
+  .pane { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; display: flex; flex-direction: column; min-height: 0; }
+  .pane h2 { font-size: .72rem; text-transform: uppercase; letter-spacing: .1em; color: var(--muted); padding: 10px 14px 6px; }
+
+  #transcript { flex: 1; overflow-y: auto; padding: 4px 14px 14px; font-size: .82rem; line-height: 1.45; }
+  #transcript .u { margin-bottom: 7px; }
+  #transcript .spk { font-weight: 700; font-size: .68rem; letter-spacing: .05em; margin-right: 6px; }
+  .spk.rep { color: var(--accent); } .spk.prospect { color: var(--good); }
+  .spk.call, .spk.unknown { color: var(--warm); }
+  #interim { color: var(--muted); font-style: italic; }
+
+  #asknext { padding: 10px 14px 14px; border-top: 1px solid var(--border); }
+  #asknext .q {
+    background: var(--panel2); border: 1px solid var(--border); border-left: 3px solid var(--warm);
+    border-radius: 8px; padding: 8px 10px; margin-top: 7px; font-size: .8rem;
+  }
+  #asknext .q b { color: var(--warm); font-size: .68rem; letter-spacing: .05em; }
+
+  #elements { flex: 1; overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 10px; padding: 4px 14px 14px; align-content: start; }
+  .card {
+    background: var(--panel2); border: 1px solid var(--border); border-radius: 10px;
+    padding: 11px 13px; transition: border-color .3s;
+  }
+  .card.checked { border-color: var(--good); }
+  .card .top { display: flex; align-items: baseline; gap: 8px; }
+  .card .letter {
+    font-weight: 800; font-size: .95rem; width: 22px; height: 22px; border-radius: 6px;
+    display: inline-flex; align-items: center; justify-content: center;
+    background: var(--open); color: var(--muted); font-size: .75rem; align-self: center;
+  }
+  .card.checked .letter { background: #123527; color: var(--good); }
+  .card .name { font-weight: 700; font-size: .88rem; flex: 1; }
+  .card .scorenum { font-size: .75rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .card .check { color: var(--good); font-weight: 800; }
+
+  .bar { position: relative; height: 7px; background: #0b0e13; border-radius: 99px; margin: 9px 0 7px; overflow: hidden; }
+  .bar .latched { position: absolute; inset: 0 auto 0 0; background: var(--warm); border-radius: 99px; transition: width .4s; }
+  .card.checked .bar .latched { background: var(--good); }
+  .bar .live { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--accent); transition: left .3s; }
+  .bar .thresh { position: absolute; top: -2px; bottom: -2px; width: 1px; background: var(--muted); opacity: .6; }
+
+  .facts { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 4px; }
+  .fact {
+    font-size: .64rem; padding: 2px 7px; border-radius: 999px;
+    background: #0b0e13; color: var(--muted); border: 1px solid var(--border);
+  }
+  .fact.met { color: var(--good); border-color: #1d4833; }
+  .evidence { font-size: .7rem; color: var(--muted); margin-top: 7px; line-height: 1.4; border-left: 2px solid var(--border); padding-left: 8px; }
+  .gatewait { font-size: .68rem; color: var(--warm); margin-top: 6px; }
+  .conf { font-size: .62rem; color: var(--muted); margin-top: 6px; }
+  #error { color: var(--bad); font-size: .72rem; padding: 0 4px 8px; display: none; }
+</style>
+</head>
+<body>
+  <header>
+    <h1>MEDDPICC Wingman</h1>
+    <span class="badge live">LIVE JEV</span>
+    <span class="spacer"></span>
+    <span class="threshold">check at P ≥ <input id="thresh" type="range" min="0.3" max="0.95" step="0.05" value="0.65" /> <span id="threshval">0.65</span></span>
+    <button id="btnMic">🎙 Mic</button>
+    <button id="btnSys">🖥 System audio</button>
+    <select id="demoSel" title="Which demo call to play"></select>
+    <button id="btnDemo">▶ Demo call</button>
+    <button id="btnSweep">⟳ Sweep</button>
+    <button id="btnExport">⬇ Export</button>
+    <button id="btnReset">Reset</button>
+    <span class="meta" id="cost"></span>
+  </header>
+  <div id="error"></div>
+  <main>
+    <section class="pane">
+      <h2>Transcript</h2>
+      <div id="transcript"></div>
+      <div id="asknext"></div>
+    </section>
+    <section class="pane">
+      <h2>Deal qualification — live</h2>
+      <div id="elements"></div>
+    </section>
+  </main>
+  <script type="module" src="./app.ts"></script>
+</body>
+</html>

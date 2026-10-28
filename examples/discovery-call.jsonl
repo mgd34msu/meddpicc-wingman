@@ -1,0 +1,28 @@
+{"t":0,"speaker":"rep","text":"Thanks for making time today. Before I show you anything — what made you take this call now?"}
+{"t":9000,"speaker":"prospect","text":"Honestly, our monthly close process. It's all manual spreadsheet work and it's gotten painful as we've grown."}
+{"t":21000,"speaker":"rep","text":"Tell me more — what does that look like day to day?"}
+{"t":27000,"speaker":"prospect","text":"Two of my analysts spend about 30 hours per week pulling data out of our ERP and reconciling it by hand. Every month something breaks and we're firefighting."}
+{"t":44000,"speaker":"prospect","text":"Last quarter a reconciliation error slipped through and a billing mistake cost us about $40,000 before anyone caught it."}
+{"t":58000,"speaker":"rep","text":"Ouch. And what changed recently — why fix it now rather than a year ago?"}
+{"t":65000,"speaker":"prospect","text":"We brought in a new CFO in August and she wants weekly numbers, not a nine-day close. That's why I started looking."}
+{"t":80000,"speaker":"rep","text":"Got it. If this works, what would you want the numbers to look like in six months?"}
+{"t":88000,"speaker":"prospect","text":"The goal of all this is to close in two days instead of nine, and get those 30 hours per week down to maybe five."}
+{"t":104000,"speaker":"rep","text":"That's a clear target. You mentioned your CFO — whose budget would a purchase like this come out of?"}
+{"t":113000,"speaker":"prospect","text":"That's Dana Whitfield, our CFO. It comes out of her budget and she signs off on anything over ten grand."}
+{"t":128000,"speaker":"rep","text":"Would it make sense to get Dana into one of our next conversations?"}
+{"t":134000,"speaker":"prospect","text":"Yeah, I can probably get Dana to join a call once I've seen the product properly. I'll set up a meeting with her and our controller next week."}
+{"t":152000,"speaker":"rep","text":"Perfect. When you compare options, what matters most to you?"}
+{"t":159000,"speaker":"prospect","text":"It has to integrate with NetSuite and Snowflake — that's non-negotiable. And anything we buy must be SOC 2 compliant, our customers ask for it."}
+{"t":178000,"speaker":"rep","text":"Makes sense. How does a decision like this actually get made on your side?"}
+{"t":185000,"speaker":"prospect","text":"Me and our controller evaluate, then the finance leadership committee meets monthly to approve. We want to decide by the end of Q1."}
+{"t":202000,"speaker":"prospect","text":"There's some urgency too — our Deltek contract renewal comes up in March, and our audit starts right after. We'd rather not renew."}
+{"t":220000,"speaker":"rep","text":"Understood. Are you looking at other options besides us?"}
+{"t":226000,"speaker":"prospect","text":"We're also evaluating Numeric, and one of our engineers thinks we could build it ourselves in-house on top of Tableau. I'm skeptical of that."}
+{"t":244000,"speaker":"rep","text":"Have you seen demos from anyone yet?"}
+{"t":249000,"speaker":"prospect","text":"We did one demo with Numeric two weeks ago. You're the second vendor we've talked to."}
+{"t":262000,"speaker":"rep","text":"Helpful to know. Out of curiosity — what does solving this mean for you personally?"}
+{"t":270000,"speaker":"prospect","text":"Honestly, fixing the close is the thing I was hired to do. My team is burnt out on firefighting and this would get us doing actual analysis."}
+{"t":288000,"speaker":"rep","text":"Then let's make you look great. What would be most useful as a next step?"}
+{"t":295000,"speaker":"prospect","text":"Send me the integration docs and I'll share our current close process doc with you. Then the meeting with Dana and the controller."}
+{"t":312000,"speaker":"rep","text":"Done — I'll send those today and a calendar hold for next week. Thanks, this was a great conversation."}
+{"t":320000,"speaker":"prospect","text":"Likewise. Talk soon."}

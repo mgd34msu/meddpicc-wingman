@@ -1,0 +1,7 @@
+node_modules/
+.cache/
+.env
+*.local
+report*.json
+.goodvibes/
+repair-claude-sessions.sh

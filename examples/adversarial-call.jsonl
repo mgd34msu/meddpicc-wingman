@@ -1,0 +1,20 @@
+{"t":0,"speaker":"rep","text":"Thanks for hopping on. What prompted you to take the meeting?"}
+{"t":8000,"speaker":"prospect","text":"Honestly my boss asked me to look into tools in this space, so here I am."}
+{"t":20000,"speaker":"rep","text":"Fair enough. How are things going with your maintenance scheduling today?"}
+{"t":27000,"speaker":"prospect","text":"It's okay I guess. Things get a bit slow sometimes, scheduling could be smoother."}
+{"t":41000,"speaker":"rep","text":"When it's slow, what does that cost you? Any sense of downtime hours or dollars?"}
+{"t":49000,"speaker":"prospect","text":"Hard to say. We don't really track it that way. It's more of a feeling that we could be better."}
+{"t":64000,"speaker":"rep","text":"Got it. Whose budget would a tool like this come out of?"}
+{"t":71000,"speaker":"prospect","text":"We'd figure that out later. There's a process but I don't really get involved in that side."}
+{"t":86000,"speaker":"rep","text":"Are you evaluating other options? Folks often look at Numeric or UpKeep for this."}
+{"t":94000,"speaker":"prospect","text":"No, not really looking at anyone. Like I said, I'm just gathering info at this point."}
+{"t":109000,"speaker":"rep","text":"What tools does the team live in day to day?"}
+{"t":115000,"speaker":"prospect","text":"Everything runs through Excel and a shared drive, and we chat in Slack. It works, mostly."}
+{"t":131000,"speaker":"rep","text":"If you did move forward, how do decisions like that usually happen?"}
+{"t":138000,"speaker":"prospect","text":"We usually decide these things eventually. Depends on the year, honestly."}
+{"t":152000,"speaker":"rep","text":"Okay. One thing that might help — our downtime analytics. Teams usually find surprises there."}
+{"t":161000,"speaker":"prospect","text":"Sure, that sounds interesting. Send me some info and I'll take a look when I get a chance."}
+{"t":175000,"speaker":"rep","text":"Will do. Is there anyone else who should see this?"}
+{"t":181000,"speaker":"prospect","text":"Maybe eventually. Let me look at the materials first."}
+{"t":194000,"speaker":"rep","text":"Last one — any timeline in mind for improving this?"}
+{"t":200000,"speaker":"prospect","text":"No real timeline. If something great comes along we'd consider it, but nothing's on fire."}
