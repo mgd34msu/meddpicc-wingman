@@ -86,9 +86,9 @@ export class JevClient implements Decider {
 }
 
 export function createDecider(): Decider {
-  const key = (process.env.JEV_API_KEY || process.env.TYPESAFE_API_KEY || "").trim();
+  const key = (process.env.TYPESAFE_API_KEY ?? "").trim();
   if (!key) {
-    throw new Error("JEV_API_KEY (or TYPESAFE_API_KEY) is required — this app does not run without Jev.");
+    throw new Error("TYPESAFE_API_KEY is required — this app does not run without Jev.");
   }
   return new JevClient(key);
 }

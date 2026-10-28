@@ -27,7 +27,7 @@ try {
   createDecider();
 } catch (e) {
   console.error(`FATAL: ${e instanceof Error ? e.message : e}`);
-  console.error("Set JEV_API_KEY (or TYPESAFE_API_KEY) in .env or the environment, then restart.");
+  console.error("Set TYPESAFE_API_KEY in .env or the environment, then restart.");
   process.exit(1);
 }
 

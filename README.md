@@ -64,7 +64,7 @@ Requires [Bun](https://bun.sh).
 
 ```sh
 bun install
-cp .env.example .env   # set JEV_API_KEY (or TYPESAFE_API_KEY)
+cp .env.example .env   # set TYPESAFE_API_KEY
 bun run dev            # http://localhost:3000
 ```
 
@@ -120,7 +120,7 @@ runs about $0.002–0.003.
 
 | Variable | Purpose |
 |---|---|
-| `JEV_API_KEY` / `TYPESAFE_API_KEY` | required; used through the official [`@typesafe-ai/sdk`](https://www.npmjs.com/package/@typesafe-ai/sdk) |
+| `TYPESAFE_API_KEY` | required; used through the official [`@typesafe-ai/sdk`](https://www.npmjs.com/package/@typesafe-ai/sdk) |
 | `JEV_MODEL` | model pin (default `jev-1.13.0`) |
 | `WHISPER_URL`, `WHISPER_MODEL` | Whisper endpoint for system-audio capture |
 | `ELEVENLABS_API_KEY`, `ELEVENLABS_VOICE_REP`, `ELEVENLABS_VOICE_PROSPECT`, `ELEVENLABS_MODEL` | voices for the demo calls (optional) |
