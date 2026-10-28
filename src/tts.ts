@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { rename } from "node:fs/promises";
 import type { Speaker } from "./types";
 
@@ -10,7 +11,8 @@ const API_KEY = process.env.ELEVENLABS_API_KEY ?? "";
 const MODEL = process.env.ELEVENLABS_MODEL ?? "eleven_turbo_v2_5";
 const CACHE_DIR = ".cache/tts";
 
-export const ttsAvailable = () => API_KEY.length > 0;
+/** a key synthesizes new clips; without one, the committed cache still plays (voices.json + clips) */
+export const ttsAvailable = () => API_KEY.length > 0 || existsSync(`${CACHE_DIR}/voices.json`);
 
 interface VoicePair {
   rep: string;
@@ -39,7 +41,7 @@ function resolveVoices(): Promise<VoicePair> {
       const saved = Bun.file(`${CACHE_DIR}/voices.json`);
       if (await saved.exists()) {
         const pair = (await saved.json()) as VoicePair;
-        if (pair.k === keyFingerprint()) {
+        if (!API_KEY || pair.k === keyFingerprint()) {
           return { rep: envRep ?? pair.rep, prospect: envProspect ?? pair.prospect };
         }
         // key changed since this pair was resolved — re-resolve from the account
@@ -81,12 +83,12 @@ function cachePath(voiceId: string, text: string): string {
 }
 
 export async function synthesize(text: string, speaker: Speaker): Promise<Uint8Array> {
-  if (!API_KEY) throw new Error("ELEVENLABS_API_KEY not set");
   const pair = await resolveVoices();
   const voiceId = speaker === "rep" ? pair.rep : pair.prospect;
   const path = cachePath(voiceId, text);
   const cached = Bun.file(path);
   if (await cached.exists()) return new Uint8Array(await cached.arrayBuffer());
+  if (!API_KEY) throw new Error("clip not cached and ELEVENLABS_API_KEY not set");
 
   const res = await fetch(
     `https://api.elevenlabs.io/v1/text-to-speech/${voiceId}?output_format=mp3_44100_128`,

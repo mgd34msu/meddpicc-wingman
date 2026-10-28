@@ -172,7 +172,7 @@ const server = Bun.serve<WSData>({
       if (!lines) return new Response("unknown demo", { status: 404 });
       const u = lines[Number(req.params.i)];
       if (!u) return new Response("no such line", { status: 404 });
-      if (!ttsAvailable()) return new Response("ELEVENLABS_API_KEY not set", { status: 503 });
+      if (!ttsAvailable()) return new Response("ELEVENLABS_API_KEY not set and no clip cache", { status: 503 });
       try {
         const audio = await synthesize(u.text, u.speaker);
         // audio is a full-length view over its own buffer (see synthesize)
@@ -290,4 +290,4 @@ function handleMessage(ws: ServerWebSocket<WSData>, msg: string | Buffer) {
 console.log(`MEDDPICC Wingman listening on http://localhost:${server.port}`);
 console.log("  Jev: live via official @typesafe-ai/sdk");
 console.log(`  system-audio STT: Whisper at ${process.env.WHISPER_URL ?? "http://127.0.0.1:8080/inference (default; run a local whisper.cpp server)"}`);
-console.log(`  demo voices: ${ttsAvailable() ? "ElevenLabs ready" : "text-paced fallback (set ELEVENLABS_API_KEY)"}`);
+console.log(`  demo voices: ${ttsAvailable() ? "ElevenLabs ready (cached clips play without a key)" : "text-paced fallback (set ELEVENLABS_API_KEY)"}`);
