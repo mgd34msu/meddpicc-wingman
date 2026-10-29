@@ -62,9 +62,14 @@ Three layers feed one latching scorecard:
   - the panel reads top-down by importance; a new, clearly more important
     question goes in at its rank and the least important drops off the
     bottom (never within its first 10 seconds);
-  - a question leaves as soon as what it asks about is answered (by the
+  - a question leaves as soon as the rep asks it (in any wording — a Jev
+    Choice on each rep line), what it asks about is answered (by the
     prospect directly, by deeper evidence that implies it, or by its fact
-    being established) or it's no longer needed;
+    being established), or it's no longer needed; an asked question isn't
+    suggested again on that call;
+  - "one question from ✓" marks only a question that would complete its
+    element: the one for its missing gate fact, or, when only firsthand
+    evidence is missing, any of its questions;
   - importance: a question that completes an element (one question from ✓)
     beats an open gap, which beats going deeper on a covered element; a
     covered element's deeper questions lose importance with each piece of

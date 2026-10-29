@@ -163,6 +163,8 @@ export class WingmanEngine {
   private askSlots: (AskItem & { id: string; importance: number; since: number })[] = [];
   /** smoothed Jev relevance per candidate question id */
   private askRel = new Map<string, number>();
+  /** questions the rep has already asked on this call — not suggested again */
+  private asked = new Set<string>();
 
   // names (C, G)
   private entities = new Map<string, string>(); // lowercased candidate → entity type
@@ -225,6 +227,7 @@ export class WingmanEngine {
     this.corrections = 0;
     this.askSlots = [];
     this.askRel = new Map();
+    this.asked = new Set();
     this.entities = new Map();
     this.candidates = [];
     this.people = [{ name: CONTACT_NAME, aliases: [], contact: true, role: null, roleP: 0, tests: new Map(), dirty: false }];
@@ -290,6 +293,8 @@ export class WingmanEngine {
     if (this.interim && this.interim.speaker === speaker) this.interim = null;
     // rep lines carry no MEDDPICC evidence by doctrine; the reply's tag call judges the rep's question
     if (speaker !== "rep") this.enqueueTag(line, prior);
+    // a question the rep just asked leaves the ask-next panel right away
+    else this.trackFollowUp(this.checkAsked(line, prior));
     this.scheduleFast();
     this.emit();
   }
@@ -342,6 +347,38 @@ export class WingmanEngine {
   }
 
   // ---------- per-utterance tagging: element, kind, certainty, Q→A, names ----------
+
+  private trackFollowUp(work: Promise<void>) {
+    this.followUps++;
+    work.catch((e) => this.fail(e)).finally(() => this.followUps--);
+  }
+
+  /** which needed question, if any, the rep just asked (in any wording) */
+  private async checkAsked(line: Line, prior: Line[]) {
+    const needed = this.askCandidates(Number.MAX_SAFE_INTEGER);
+    if (needed.size === 0) return;
+    const criteria: Record<string, string> = {};
+    for (const [id, a] of needed) criteria[id] = `"${a.text}"`;
+    criteria.none = "None of these: the rep asks something else, or makes a statement";
+    const state = [...prior.map(lineText), `>> ${lineText(line)}`].join("\n");
+    const ep = this.epoch;
+    const res = await this.decider.ask(state, {
+      asked: {
+        type: "choice",
+        instructions:
+          TAG_PREAMBLE.split("Classify ONLY")[0] +
+          "Judge only the final REP line marked '>>'. Which of these questions does the rep ask in it, in any wording?",
+        criteria,
+      },
+    });
+    if (ep !== this.epoch) return;
+    this.charge(res);
+    const hit = top(res.answers.asked);
+    if (!hit || hit.choice === "none" || hit.p < CONFIG.choiceMin || !needed.has(hit.choice)) return;
+    this.asked.add(hit.choice);
+    this.askSlots = this.askSlots.filter((s) => s.id !== hit.choice);
+    this.emit();
+  }
 
   private tagQueue: { line: Line; prior: Line[] }[] = [];
   private tagActive = 0;
@@ -1000,15 +1037,24 @@ export class WingmanEngine {
     const out = new Map<string, AskItem>();
     for (const e of this.elements) {
       const covered = this.isChecked(e);
-      const open = this.openSteps(e);
+      const notAsked = (s: { kind: string }) => !this.asked.has(`${e.def.key}.${s.kind}`);
+      const open = this.openSteps(e).filter(notAsked);
       // every step answered but still not checked (a gate fact or the probability is short):
       // keep its core question up rather than letting a real gap drop off the panel
-      const steps = open.length || covered ? open : e.def.ladder.slice(0, 1);
+      const steps = open.length || covered ? open : e.def.ladder.slice(0, 1).filter(notAsked);
       const recent = e.findings.some((f) => recentIds.has(f.lineId));
-      // over the line but not checked: answering this completes the element
-      const completes = !covered && e.pCov >= this.checkThreshold;
+      // over the line but not checked: only the question for what's missing completes it — the
+      // unmet gate fact, or (gate met) any question that brings firsthand evidence
+      const nearly = !covered && e.pCov >= this.checkThreshold;
+      const gateOpen = !this.gateMet(e);
       // an open gap offers its next two questions; a covered element one (two while it's the topic)
-      for (const s of steps.slice(0, depth ?? (!covered || recent ? 2 : 1))) {
+      const offered = steps.slice(0, depth ?? (!covered || recent ? 2 : 1));
+      // the question that completes the element is always offered, wherever it sits in the ladder
+      if (nearly && gateOpen) {
+        for (const s of steps) if (s.fact && (e.def.gate ?? []).includes(s.fact) && !offered.includes(s)) offered.push(s);
+      }
+      for (const s of offered) {
+        const completes = nearly && (gateOpen ? !!s.fact && (e.def.gate ?? []).includes(s.fact) : true);
         const item: AskItem = { element: e.def.key, kind: s.kind, text: s.q, p: 0, completes, covered };
         // a covered element with plenty of evidence doesn't need more digging
         if (this.askBase(item) < CONFIG.askMinImportance) continue;
@@ -1226,12 +1272,7 @@ export class WingmanEngine {
         }
         this.scheduleFast(); // next tick asks about the agreed next step
         const lastReply = [...this.lines].reverse().find((l) => l.speaker !== "rep");
-        if (lastReply) {
-          this.followUps++;
-          this.checkReadBack(lastReply, this.epoch)
-            .catch((e) => this.fail(e))
-            .finally(() => this.followUps--);
-        }
+        if (lastReply) this.trackFollowUp(this.checkReadBack(lastReply, this.epoch));
       }
     }
     const askAns = res.answers.ask;
