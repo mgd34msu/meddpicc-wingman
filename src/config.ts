@@ -31,6 +31,28 @@ export const CONFIG = {
   tagConcurrency: 2,
   maxFindingsPerElement: 30,
 
+  /** min probability for a Q→A, certainty, or entity Choice to be acted on */
+  choiceMin: 0.5,
+  /** Noul probability at which a named vendor counts as a real alternative */
+  competitorMin: 0.6,
+  /** P(wrap_up) at which the call is treated as wrapping up (latches) */
+  wrapUpMin: 0.6,
+  /** read-back Choice probability at which a point counts as confirmed or corrected */
+  readBackMin: 0.6,
+  /** lines of context for read-back and competitor-status checks */
+  followUpContext: 6,
+  /** most lines a read-back check looks back over */
+  readBackMaxLines: 12,
+  /** debounce for stakeholder + verdict passes after the ledger changes */
+  auxDebounceMs: 2500,
+  /** min gap between stage-gate verdicts */
+  verdictMinIntervalMs: 6000,
+  /** finding options offered to the verdict's "what drives it" Choice */
+  maxDriverOptions: 60,
+
+  /** one-click corrections are appended here as labeled examples (real call text — keep out of git) */
+  labelsPath: "data/labels.jsonl",
+
   /** Jev input pricing, $ per million tokens (output is free) */
   pricePerMTok: 0.042,
 

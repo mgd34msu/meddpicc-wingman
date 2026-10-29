@@ -5,3 +5,4 @@ node_modules/
 report*.json
 .goodvibes/
 repair-claude-sessions.sh
+data/

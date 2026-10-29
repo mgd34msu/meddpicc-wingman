@@ -1,6 +1,8 @@
 import index from "../public/index.html";
 import { CONFIG } from "./config";
-import { WingmanEngine } from "./engine";
+import { appendFile, mkdir } from "node:fs/promises";
+import { dirname } from "node:path";
+import { WingmanEngine, type Correction, type LabelRecord } from "./engine";
 import { createDecider } from "./jev";
 import { WhisperBridge } from "./sources/whisper";
 import { prewarm, synthesize, ttsAvailable } from "./tts";
@@ -77,7 +79,7 @@ function broadcast(s: Session) {
   const payload = JSON.stringify({
     type: "snapshot",
     snapshot: s.engine.snapshot(),
-    transcript: s.engine.tailTranscript(60),
+    transcript: s.engine.transcriptTail(60),
   });
   for (const ws of s.sockets) ws.send(payload);
 }
@@ -205,7 +207,7 @@ const server = Bun.serve<WSData>({
             type: "snapshot",
             session: ws.data.sessionId,
             snapshot: s.engine.snapshot(),
-            transcript: s.engine.tailTranscript(60),
+            transcript: s.engine.transcriptTail(60),
           }),
         );
       } catch (e) {
@@ -241,6 +243,16 @@ const server = Bun.serve<WSData>({
   },
 });
 
+/** corrections from real calls, appended as JSONL labeled examples */
+async function saveLabel(label: LabelRecord) {
+  try {
+    await mkdir(dirname(CONFIG.labelsPath), { recursive: true });
+    await appendFile(CONFIG.labelsPath, JSON.stringify(label) + "\n");
+  } catch (e) {
+    console.error(`[labels] could not save correction: ${e instanceof Error ? e.message : e}`);
+  }
+}
+
 function handleMessage(ws: ServerWebSocket<WSData>, msg: string | Buffer) {
   const s = sessions.get(ws.data.sessionId);
   if (!s) return;
@@ -269,6 +281,17 @@ function handleMessage(ws: ServerWebSocket<WSData>, msg: string | Buffer) {
           break;
         case "interim":
           engine.setInterim((m.speaker as Speaker) ?? "rep", String(m.text ?? ""));
+          break;
+        case "correct": {
+          // one-click correction: apply it, then keep it as a labeled example
+          const c = m.correction as Correction;
+          const label = c && typeof c === "object" ? engine.correct(c) : null;
+          if (label) void saveLabel(label);
+          break;
+        }
+        case "stakeholder":
+          if (m.action === "add" && typeof m.name === "string") engine.addStakeholder(m.name);
+          else if (m.action === "remove" && typeof m.name === "string") engine.removeStakeholder(m.name);
           break;
         case "control":
           if (m.action === "reset") engine.reset();

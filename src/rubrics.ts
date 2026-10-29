@@ -30,7 +30,12 @@ export interface ElementDef {
   kinds: Record<string, string>;
   /** fact ids — at least ONE must be established before this element can check */
   gate?: string[];
-  suggestions: string[];
+  /**
+   * depth ladder of curated discovery questions, in the order MEDDPICC digs
+   * (e.g. Pain: problem → impact → cost → cost of inaction); each step seeks one
+   * evidence kind and is filled once firsthand evidence of that kind exists
+   */
+  ladder: { kind: string; q: string }[];
 }
 
 const PREAMBLE =
@@ -80,10 +85,10 @@ export const ELEMENTS: ElementDef[] = [
       red_flag:
         "no measurable goal: they can't or don't quantify success, or only want things vaguely 'better' — a qualification gap",
     },
-    suggestions: [
-      "If this works, what number changes 6–12 months from now?",
-      "How will you measure whether this was a success?",
-      "What is that improvement worth to the business?",
+    ladder: [
+      { kind: "target", q: "If this works, what number changes 6–12 months from now?" },
+      { kind: "kpi", q: "How will you measure whether this was a success — and who looks at that number?" },
+      { kind: "value", q: "What is hitting that number worth to the business?" },
     ],
   },
   {
@@ -119,10 +124,10 @@ export const ELEMENTS: ElementDef[] = [
       red_flag:
         "budget owner unknown or avoided: not sure who signs off, 'we'd figure that out later', or the contact isn't involved in budget decisions — a qualification gap",
     },
-    suggestions: [
-      "Whose budget would this come out of?",
-      "Who signed off the last time you bought something like this?",
-      "Could we get them into the next conversation?",
+    ladder: [
+      { kind: "identified", q: "Whose budget would this come out of?" },
+      { kind: "authority", q: "Does that sign-off sit with them alone, or does it go higher above a certain amount?" },
+      { kind: "access", q: "Could we get them into the next conversation?" },
     ],
   },
   {
@@ -159,10 +164,9 @@ export const ELEMENTS: ElementDef[] = [
       red_flag:
         "no clear requirements: anything would do, 'if it's good it's good', or they can't say what matters — a qualification gap",
     },
-    suggestions: [
-      "When you compare options, what matters most?",
-      "Any hard requirements — security, integrations, compliance?",
-      "Is there a formal evaluation or scorecard on your side?",
+    ladder: [
+      { kind: "requirement", q: "Any hard requirements — security, integrations, compliance?" },
+      { kind: "evaluation", q: "How will you compare the options — is there a scorecard or a proof-of-concept?" },
     ],
   },
   {
@@ -202,10 +206,11 @@ export const ELEMENTS: ElementDef[] = [
       red_flag:
         "no defined process or timeline: 'we'd figure it out', 'no real timeline', 'lots of cooks', deferring ('maybe eventually', 'let me look at the materials first'), or dates unrelated to the purchase — a qualification gap",
     },
-    suggestions: [
-      "If this goes well, what happens next on your side?",
-      "Who else weighs in before a decision gets made?",
-      "Is there a date this needs to be solved by?",
+    ladder: [
+      { kind: "stakeholders", q: "Who else weighs in before a decision gets made?" },
+      { kind: "steps", q: "Walk me through what happens between now and a signed decision." },
+      { kind: "timeline", q: "When do you need a decision made by?" },
+      { kind: "compelling_event", q: "Is there an event driving that date — a renewal, an audit, a launch?" },
     ],
   },
   {
@@ -243,10 +248,10 @@ export const ELEMENTS: ElementDef[] = [
       red_flag:
         "contracting path unknown or avoided — a qualification gap",
     },
-    suggestions: [
-      "Once you pick a vendor, what does procurement look like?",
-      "Does a security review apply to a purchase like this?",
-      "How long did legal take on your last SaaS purchase?",
+    ladder: [
+      { kind: "procurement_legal", q: "Once you pick a vendor, what do procurement and legal look like?" },
+      { kind: "security_review", q: "Does a security review apply to a purchase like this?" },
+      { kind: "duration", q: "How long did contracting take on your last purchase like this?" },
     ],
   },
   {
@@ -289,10 +294,13 @@ export const ELEMENTS: ElementDef[] = [
       red_flag:
         "weak or denied pain: things are 'okay', 'not on fire', no impact they can name, or they don't track it — a qualification gap",
     },
-    suggestions: [
-      "What made you take this call now?",
-      "How are you handling this today?",
-      "What happens if nothing changes this year?",
+    ladder: [
+      { kind: "problem", q: "What's not working today?" },
+      { kind: "impact", q: "Who feels that most, and how does it show up?" },
+      { kind: "quantified_cost", q: "What does that cost you — in hours, dollars, or errors?" },
+      { kind: "cost_of_inaction", q: "What happens if nothing changes this year?" },
+      { kind: "trigger", q: "What made you take this call now?" },
+      { kind: "workaround", q: "How are you handling it today?" },
     ],
   },
   {
@@ -331,10 +339,10 @@ export const ELEMENTS: ElementDef[] = [
       red_flag:
         "noncommittal contact: only agrees to receive information, casually promises to 'mention it', defers involving anyone, or shows no stake or influence — a qualification gap",
     },
-    suggestions: [
-      "Would you be open to introducing us to the other stakeholders?",
-      "What would success here mean for you personally?",
-      "Could you share the internal doc you mentioned?",
+    ladder: [
+      { kind: "stake", q: "What would solving this mean for you personally?" },
+      { kind: "influence", q: "Who listens to you on this internally — how have purchases like this gone before?" },
+      { kind: "commitment", q: "Would you be willing to set up time with the other stakeholders?" },
     ],
   },
   {
@@ -374,12 +382,196 @@ export const ELEMENTS: ElementDef[] = [
       red_flag:
         "denies or deflects alternatives: not looking at anyone, just gathering info — a qualification gap",
     },
-    suggestions: [
-      "Are you looking at other options for this?",
-      "Is building in-house or doing nothing on the table?",
-      "Anyone you've already seen a demo from?",
+    ladder: [
+      { kind: "vendor", q: "Are you looking at other options for this?" },
+      { kind: "status", q: "Where are you with the other options — demos, trials?" },
+      { kind: "internal_build", q: "Is building it in-house on the table?" },
+      { kind: "incumbent_status_quo", q: "What happens if you stick with what you have today?" },
     ],
   },
 ];
 
 export const elementByKey = new Map(ELEMENTS.map((e) => [e.key, e]));
+
+// ---------- per-statement evidence quality (Choice options) ----------
+
+/** B: how certain a statement is — only firsthand facts can check an element */
+export const CERTAINTY: Record<string, string> = {
+  fact:
+    "The main claim is stated as a fact, a firm goal, or a plan from the speaker's own knowledge ('Dana signs off on anything over ten grand', 'the goal is to close in two days', 'we're evaluating Numeric'). Approximate figures ('about', 'roughly', 'maybe five') do not make it less of a fact",
+  secondhand:
+    "The main claim only reports what someone else said, believes, or decided, and the speaker does not state it as their own knowledge ('my boss thinks…', 'I heard procurement wants…')",
+  hedged:
+    "The main claim itself is uncertain or a guess: 'I think the CFO signs', 'probably', 'I'm not sure', 'I'd have to check'. A hedged side detail does not make a firm main claim hedged",
+  hypothetical:
+    "The main claim is speculation about a scenario that may never happen, not a fact, goal, or plan: 'if we ever did…', 'it could be…', 'we might someday…'",
+};
+
+/** how certainty is asked: the main claim decides it, not side details */
+export const CERTAINTY_QUESTION =
+  "How certain is the MAIN claim of this statement, as the speaker states it? Judge the core claim, not side details or approximate numbers.";
+
+/** A: what the rep's question (the line marked 'Q>') was about */
+export const QUESTION_NONE = "The rep's line asks no qualification question: small talk, pitching, a statement, or a closing remark";
+
+/** A: the form of the rep's question — leading questions produce weak evidence */
+export const QUESTION_FORM: Record<string, string> = {
+  open: "An open question that lets the buyer answer in their own words ('What happens if…?', 'How do you…?')",
+  closed: "A closed yes/no or short-answer question that does not suggest the answer",
+  leading: "A leading question that puts the answer in the buyer's mouth ('So the CFO signs off, right?', 'I assume that costs a lot?')",
+  stacked: "Several questions asked at once, so it is unclear which one is being answered",
+  not_question: "Not a question at all: a statement, pitch, or pleasantry",
+};
+
+/** A: how the prospect's line answers the rep's question (the line marked 'Q>') */
+export const ANSWER_QUALITY: Record<string, string> = {
+  answered: "Answers the question directly, with their own specifics",
+  confirmed_only:
+    "Only agrees with or repeats what the rep said ('yeah', 'right', 'exactly'), adding no information of their own",
+  partial: "Answers part of the question, or answers vaguely, leaving the core of it unanswered",
+  deflected:
+    "Avoids answering: postpones it ('we'd figure that out later'), says it isn't their area, or gives a non-answer",
+  changed_subject: "Ignores the question and talks about something else",
+  not_a_reply: "The rep's line asked nothing, so there is nothing to answer",
+};
+
+// ---------- names: stakeholders (C) and competitors (G) ----------
+
+/** what a capitalized name in a prospect statement refers to */
+export const ENTITY_TYPE: Record<string, string> = {
+  person: "A specific individual person, referred to by their first or full name",
+  vendor_product: "A company, vendor, software product, or tool",
+  other: "Something else: a place, team, department, job title, acronym, event, or ordinary word",
+};
+
+/**
+ * what a named vendor/product is in THIS deal — the roles compete, so a required
+ * integration or a build platform can't masquerade as a competitor
+ */
+export const vendorRole = (n: string): Record<string, string> => ({
+  alternative: `${n} is a competing vendor or product the prospect is evaluating or considering instead of us`,
+  incumbent: `${n} is what they use today for the specific problem this purchase solves, and this purchase would replace it`,
+  integration_or_platform: `${n} is a system the new solution must work with, or a platform they would build an in-house solution on`,
+  unrelated: `${n} does a different job than this purchase (for example sales, chat, email, or accounting) and would not be replaced by it, or only the rep mentioned it`,
+});
+
+/** vendor roles that make a named vendor competition */
+export const COMPETING_ROLES = new Set(["alternative", "incumbent"]);
+
+/** Nouls for the two alternatives that have no vendor name */
+export const BUILD_CHECK =
+  "The PROSPECT says they or their team are considering building this themselves in-house instead of buying";
+export const STATUS_QUO_CHECK =
+  "The PROSPECT says they may keep their current setup or do nothing instead of buying: 'it works', 'staying put', 'nothing's forcing our hand', 'we'd only consider it if…'";
+
+/** G: where an alternative stands in the evaluation, each with the follow-up to ask */
+export const COMPETITOR_STATUS: Record<string, { desc: string; ask: (name: string) => string }> = {
+  incumbent: {
+    desc: "the incumbent: what they use today and would be replacing",
+    ask: () => "What's working well with them today, and what isn't?",
+  },
+  evaluating: {
+    desc: "actively being evaluated: demos, a trial, or talks in progress",
+    ask: () => "How are you comparing the options you're looking at?",
+  },
+  preferred: {
+    desc: "preferred or leading: the buyer leans toward it or speaks favorably about it",
+    ask: () => "What do you like about their approach?",
+  },
+  eliminated: {
+    desc: "eliminated or rejected: ruled out, or the buyer is skeptical and moving away from it",
+    ask: () => "What ruled them out?",
+  },
+  price_check: {
+    desc: "used only as a price check or benchmark, not a serious contender",
+    ask: () => "If price were equal, what would decide it?",
+  },
+  unclear: {
+    desc: "where it stands is not established by what was said",
+    ask: (name) => `Where does ${name} stand in your evaluation?`,
+  },
+};
+
+/** built-in alternatives that have no vendor name */
+export const INTERNAL_BUILD = "Internal build";
+export const STATUS_QUO = "Status quo";
+
+/** C: a person's role in this buying decision */
+export const STAKEHOLDER_ROLE: Record<string, string> = {
+  economic_buyer: "Holds the budget or final sign-off for this purchase",
+  champion: "Sells for us internally: has influence and a personal stake, and takes action to move this deal forward",
+  coach: "Gives inside information and guidance, but lacks the power or the will to drive the deal",
+  technical_evaluator: "Evaluates technical fit: integrations, security, requirements",
+  end_user: "Will use the product day to day",
+  blocker: "Opposes this purchase, prefers an alternative, or slows it down",
+  unknown: "Their role in this decision is not established by what was said",
+};
+
+/** C: the classic Champion tests, applied to every stakeholder (Noul statements) */
+export const CHAMPION_TESTS: Record<string, (who: string) => string> = {
+  power: (who) => `${who} has power over this decision: budget, final say, or a formal role in approving it`,
+  influence: (who) => `${who} has influence: others follow their lead, or they shape the evaluation`,
+  personal_win: (who) => `${who} personally gains if this problem is solved: their goals, role, or reputation depend on it`,
+  action: (who) =>
+    `${who} has taken or committed to a concrete action that moves this deal forward: an introduction, scheduling a meeting with stakeholders, or sharing internal documents — agreeing to receive information does not count`,
+};
+
+// ---------- call phase and next step (H) ----------
+
+export const CALL_PHASE: Record<string, string> = {
+  opening: "Opening: introductions, small talk, setting the agenda",
+  discovery: "Discovery: questions and answers about the buyer's situation, needs, people, and process",
+  wrap_up:
+    "Wrapping up: running out of time, discussing next steps, summarizing, or saying goodbye ('we're about out of time', 'what are next steps', 'I have a hard stop')",
+};
+
+/** what next step has been agreed; options name the economic buyer when known */
+export const nextStepOptions = (eb: string | null): Record<string, string> => {
+  const who = eb ? `${eb} (the economic buyer)` : "the economic buyer";
+  return {
+    dated_with_eb: `A next meeting with a specific day or date has been agreed, and it includes ${who}`,
+    dated_contact_only: `A next meeting with a specific day or date has been agreed, but without ${who}`,
+    vague: "Next steps are only vague: 'touch base', 'send info', 'circle back', 'talk soon', with no specific day or date",
+    none: "No next step has been agreed",
+  };
+};
+
+/** ordered weakest → strongest; the strongest agreed state latches */
+export const NEXT_STEP_ORDER = ["none", "vague", "dated_contact_only", "dated_with_eb"];
+
+export const nextStepQuestion = (state: string, eb: string | null): string | null => {
+  const who = eb ?? "whoever signs off";
+  switch (state) {
+    case "none":
+      return "Before we wrap — can we get our next conversation on the calendar now?";
+    case "vague":
+      return "Can we put a specific day and time on that now?";
+    case "dated_contact_only":
+      return `Could we include ${who} in that meeting?`;
+    default:
+      return null;
+  }
+};
+
+// ---------- read-back (F) ----------
+
+/** what happened to one read-back point — options compete, so silence isn't read as agreement */
+export const READ_BACK: Record<string, string> = {
+  confirmed:
+    "The rep read it back (in any wording) and the prospect confirmed it as accurate, individually or as part of 'the rest is right'",
+  corrected: "The rep read it back and the prospect corrected, contradicted, or changed it",
+  not_read_back: "The rep did not read this point back, or the prospect has not responded to it yet",
+};
+
+// ---------- stage-gate verdict (I) ----------
+
+export const VERDICT: Record<string, string> = {
+  advance:
+    "Qualified to advance to the next stage: real, quantified pain, an identified economic buyer, a contact who has taken action, and a defined decision process — remaining gaps are minor",
+  needs_discovery:
+    "A real opportunity that is under-qualified: the prospect acknowledges a real problem, but key elements are still unknown rather than negative, so more discovery is needed before advancing",
+  at_risk:
+    "A real opportunity — the prospect acknowledges a real, specific problem and some qualification exists — but red flags threaten it: deflected questions, an unknown or unreachable economic buyer, a noncommittal contact, no timeline, or a preferred competitor",
+  disqualify:
+    "Not a real opportunity: the prospect does not acknowledge a real, costly problem, and there is no defined process, no access to the buyer, and no commitment — continuing would waste selling time",
+};

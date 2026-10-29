@@ -4,6 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>MEDDPICC Wingman</title>
+<link rel="icon" href="data:," />
 <style>
   :root {
     --bg: #0e1116;
@@ -72,7 +73,7 @@
   }
   #asknext .q b { color: var(--warm); font-size: .68rem; letter-spacing: .05em; }
 
-  #elements { flex: 1; overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 10px; padding: 4px 14px 14px; align-content: start; }
+  #elements { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 10px; padding: 4px 14px 14px; align-content: start; }
   .card {
     background: var(--panel2); border: 1px solid var(--border); border-radius: 10px;
     padding: 11px 13px; transition: border-color .3s;
@@ -105,6 +106,74 @@
   .gatewait { font-size: .68rem; color: var(--warm); margin-top: 6px; }
   .conf { font-size: .62rem; color: var(--muted); margin-top: 6px; }
   #error { color: var(--bad); font-size: .72rem; padding: 0 4px 8px; display: none; }
+
+  /* findings: certainty, Q→A, and one-click corrections */
+  .f { display: flex; gap: 6px; align-items: flex-start; padding: 2px 0; }
+  .f .ftext { flex: 1; min-width: 0; }
+  .f .tag { font-size: .6rem; padding: 0 5px; border-radius: 4px; border: 1px solid var(--border); white-space: nowrap; }
+  .tag.strong { color: var(--good); border-color: #1d4833; }
+  .tag.weak { color: var(--warm); border-color: #4a3a1c; }
+  .tag.bad { color: var(--bad); border-color: #4a2222; }
+  .tag.you { color: var(--accent); border-color: #1f3d5c; }
+  .f .acts { display: flex; gap: 2px; opacity: .45; }
+  .f:hover .acts { opacity: 1; }
+  .ibtn { background: none; border: 1px solid transparent; padding: 0 4px; font-size: .7rem; border-radius: 4px; color: var(--muted); cursor: pointer; font-weight: 600; }
+  .ibtn:hover { border-color: var(--accent); color: var(--text); }
+  .more { font-size: .66rem; color: var(--accent); cursor: pointer; margin-top: 3px; display: inline-block; }
+
+  #transcript .u { display: flex; gap: 6px; align-items: baseline; }
+  #transcript .u .utext { flex: 1; }
+  #transcript .u .file { visibility: hidden; }
+  #transcript .u:hover .file { visibility: visible; }
+  .utags { display: inline-flex; gap: 3px; margin-left: 6px; flex-wrap: wrap; }
+
+  /* right pane */
+  .rscroll { flex: 1; overflow-y: auto; min-height: 0; padding: 0 14px 14px; }
+  .rscroll #elements { overflow: visible; padding: 4px 0 0; }
+  #verdict { margin: 2px 0 10px; }
+  .verdict { background: var(--panel2); border: 1px solid var(--border); border-radius: 10px; padding: 10px 13px; }
+  .verdict .vtop { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+  .verdict .vname { font-weight: 800; font-size: .95rem; letter-spacing: .04em; }
+  .v-advance .vname { color: var(--good); } .v-needs_discovery .vname { color: var(--accent); }
+  .v-at_risk .vname { color: var(--warm); } .v-disqualify .vname { color: var(--bad); }
+  .vbar { display: flex; height: 6px; border-radius: 99px; overflow: hidden; margin: 8px 0 6px; background: #0b0e13; }
+  .vbar span { display: block; height: 100%; }
+  .vprobs { font-size: .66rem; color: var(--muted); }
+  .vdrivers { font-size: .7rem; color: var(--muted); margin-top: 6px; line-height: 1.45; }
+  .sides { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 10px; margin-top: 10px; }
+  .side { background: var(--panel2); border: 1px solid var(--border); border-radius: 10px; padding: 11px 13px; font-size: .78rem; }
+  .side h3 { font-size: .68rem; text-transform: uppercase; letter-spacing: .1em; color: var(--muted); margin-bottom: 7px; }
+  .person, .rival { padding: 6px 0; border-top: 1px solid var(--border); }
+  .person:first-of-type, .rival:first-of-type { border-top: none; }
+  .row { display: flex; gap: 6px; align-items: baseline; flex-wrap: wrap; }
+  .row .nm { font-weight: 700; }
+  .row .role { color: var(--muted); font-size: .72rem; }
+  .tests { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 4px; }
+  .sub { color: var(--muted); font-size: .7rem; margin-top: 3px; }
+  .ask { color: var(--text); font-size: .74rem; margin-top: 3px; }
+  .chips { display: flex; gap: 5px; flex-wrap: wrap; margin-top: 7px; }
+  .chip { font-size: .66rem; padding: 2px 8px; border-radius: 999px; background: #0b0e13; color: var(--accent); border: 1px dashed #1f3d5c; cursor: pointer; }
+  .addrow { display: flex; gap: 5px; margin-top: 7px; }
+  .addrow input { flex: 1; min-width: 0; background: #0b0e13; color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 4px 7px; font-size: .74rem; }
+  .addrow button { padding: 3px 9px; font-size: .72rem; }
+
+  /* wrap-up: next-step guard + read-back */
+  #wrap { padding: 0 14px; max-height: 34vh; overflow-y: auto; }
+  .banner { border-radius: 8px; padding: 8px 10px; margin-top: 8px; font-size: .8rem; border: 1px solid var(--border); }
+  .banner b { font-size: .68rem; letter-spacing: .05em; }
+  .banner.warn { background: #2a2010; border-color: #6b4c17; } .banner.warn b { color: var(--warm); }
+  .banner.info { background: var(--panel2); } .banner.info b { color: var(--accent); }
+  .banner.ok { background: #10291d; border-color: #1d4833; } .banner.ok b { color: var(--good); }
+  .readback ul { margin: 5px 0 0; padding-left: 16px; }
+  .readback li { margin: 3px 0; font-size: .76rem; }
+  .readback .st { font-size: .64rem; margin-left: 4px; }
+  #asknext .q .why { font-size: .64rem; color: var(--muted); }
+
+  #picker { position: fixed; z-index: 10; display: none; background: var(--panel); border: 1px solid var(--accent);
+    border-radius: 10px; padding: 10px; width: 290px; box-shadow: 0 8px 30px #0008; font-size: .76rem; }
+  #picker .ptext { color: var(--muted); font-size: .7rem; margin-bottom: 7px; max-height: 60px; overflow: hidden; }
+  #picker select { width: 100%; max-width: none; margin-bottom: 6px; }
+  #picker .prow { display: flex; gap: 6px; justify-content: flex-end; }
 </style>
 </head>
 <body>
@@ -127,13 +196,29 @@
     <section class="pane">
       <h2>Transcript</h2>
       <div id="transcript"></div>
+      <div id="wrap"></div>
       <div id="asknext"></div>
     </section>
     <section class="pane">
       <h2>Deal qualification — live</h2>
-      <div id="elements"></div>
+      <div class="rscroll">
+        <div id="verdict"></div>
+        <div id="elements"></div>
+        <div class="sides">
+          <div class="side"><div id="stakeholders"></div>
+            <div class="addrow"><input id="personName" placeholder="Add a person or role" /><button data-act="addperson">Add</button></div>
+          </div>
+          <div class="side" id="competitors"></div>
+        </div>
+      </div>
     </section>
   </main>
+  <div id="picker">
+    <div class="ptext" id="pickText"></div>
+    <select id="pickEl"></select>
+    <select id="pickKind"></select>
+    <div class="prow"><button id="pickCancel">Cancel</button><button id="pickSave">Save</button></div>
+  </div>
   <script type="module" src="./app.ts"></script>
 </body>
 </html>

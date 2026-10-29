@@ -2,20 +2,44 @@
 // system-audio capture → 16kHz PCM → server → Whisper (WHISPER_URL, local by default).
 
 interface FactState { id: string; statement: string; value: number; met: boolean }
-interface Finding { t: number; speaker: string; text: string; p: number; kind: string | null }
+interface Finding {
+  id: string; lineId: number; t: number; speaker: string; text: string; p: number; kind: string | null;
+  certainty: string | null; answer: string | null; deflected: string | null;
+  source: "jev" | "rep"; confirmed: boolean; strong: boolean;
+}
 interface ElementSnapshot {
   key: string; letter: string; name: string;
   score: number; liveScore: number; pCovered: number; livePCovered: number;
-  confidence: number; checked: boolean; gateMet: boolean; gate: string[];
-  facts: FactState[]; findings: Finding[]; suggestions: string[];
+  confidence: number; checked: boolean; gateMet: boolean; evidenceMet: boolean; gate: string[];
+  facts: FactState[]; findings: Finding[]; kinds: Record<string, string>; suggestions: string[];
+}
+interface AskItem { element: string; kind: string; text: string; p: number; deepens: boolean }
+interface Stakeholder { name: string; contact: boolean; role: string | null; roleP: number; tests: Record<string, number>; mentions: number }
+interface Competitor { name: string; status: string; p: number; question: string; quote: string }
+interface ReadBackPoint { element: string; name: string; findingId: string; quote: string; status: string }
+interface Verdict {
+  verdict: string; p: number; probabilities: Record<string, number>;
+  drivers: { findingId: string; element: string; kind: string | null; text: string; p: number }[];
 }
 interface Snapshot {
   elements: ElementSnapshot[]; transcriptChars: number; utteranceCount: number;
   startedAt: number | null; updatedAt: number; checkThreshold: number;
+  phase: { current: string | null; p: number; wrapUp: boolean };
+  askNext: AskItem[];
+  stakeholders: { people: Stakeholder[]; candidates: string[] };
+  competitors: Competitor[];
+  nextStep: { state: string; p: number; question: string | null; economicBuyer: string | null } | null;
+  readBack: ReadBackPoint[];
+  verdict: Verdict | null;
+  corrections: number;
   cost: { calls: number; inputTokens: number; estUsd: number };
   lastError: string | null;
 }
-interface Utterance { t: number; speaker: string; text: string }
+interface Line {
+  id: number; t: number; speaker: string; text: string;
+  question?: { element: string | null; form: string | null };
+  answer?: string | null; certainty?: string | null; filed: string[];
+}
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -44,7 +68,7 @@ function connect() {
   ws.onclose = () => { wsReady = false; setTimeout(connect, 1500); };
   ws.onmessage = (ev) => {
     const m = JSON.parse(ev.data);
-    if (m.type === "snapshot") render(m.snapshot as Snapshot, m.transcript as Utterance[]);
+    if (m.type === "snapshot") render(m.snapshot as Snapshot, m.transcript as Line[]);
     else if (m.type === "error") showError(m.message);
   };
 }
@@ -62,39 +86,101 @@ function showError(msg: string) {
 // ---------- rendering ----------
 
 let localInterim = "";
+let last: { snap: Snapshot; transcript: Line[] } | null = null;
+/** cards showing every finding instead of the strongest three */
+const expanded = new Set<string>();
 
-function render(snap: Snapshot, transcript: Utterance[]) {
+const label = (s: string | null | undefined) => (s ?? "").replace(/_/g, " ");
+const CERT_TAG: Record<string, string> = { secondhand: "2nd-hand", hedged: "hedged", hypothetical: "if" };
+const VERDICT_NAME: Record<string, string> = {
+  advance: "ADVANCE", needs_discovery: "NEEDS DISCOVERY", at_risk: "AT RISK", disqualify: "DISQUALIFY",
+};
+const VERDICT_COLOR: Record<string, string> = {
+  advance: "var(--good)", needs_discovery: "var(--accent)", at_risk: "var(--warm)", disqualify: "var(--bad)",
+};
+
+function findingTags(x: Finding): string {
+  const tags: string[] = [];
+  if (x.kind) tags.push(`<span class="tag ${x.kind === "red_flag" ? "bad" : ""}">${esc(label(x.kind))}</span>`);
+  if (x.deflected) tags.push(`<span class="tag bad" title="${esc(`Rep asked: ${x.deflected}`)}">deflected</span>`);
+  if (x.confirmed) tags.push(`<span class="tag strong">confirmed</span>`);
+  else if (x.kind !== "red_flag") {
+    if (x.answer === "confirmed_only") tags.push(`<span class="tag weak" title="only agreed with the rep">just "yes"</span>`);
+    else if (x.certainty && CERT_TAG[x.certainty]) tags.push(`<span class="tag weak">${CERT_TAG[x.certainty]}</span>`);
+    else if (x.strong) tags.push(`<span class="tag strong" title="firsthand evidence">✓</span>`);
+  }
+  if (x.source === "rep") tags.push(`<span class="tag you" title="filed or moved by you">you</span>`);
+  return tags.join(" ");
+}
+
+function render(snap: Snapshot, transcript: Line[]) {
+  last = { snap, transcript };
   $("cost").textContent =
     `${snap.cost.calls} calls · ${(snap.cost.inputTokens / 1000).toFixed(1)}k tok · $${snap.cost.estUsd.toFixed(4)}`;
 
   if (snap.lastError) showError(snap.lastError);
+  const byKey = new Map(snap.elements.map((e) => [e.key, e]));
+  const letterOf = (k: string | null) => (k ? (byKey.get(k)?.letter ?? "?") : "");
+  const clock = (t: number) => {
+    if (snap.startedAt == null) return "";
+    const s = Math.max(0, Math.round((t - snap.startedAt) / 1000));
+    return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+  };
 
-  // transcript pane
+  // transcript pane: what Jev made of each line; prospect lines can be filed by hand
   const tr = $("transcript");
   const atBottom = tr.scrollTop + tr.clientHeight >= tr.scrollHeight - 40;
   tr.innerHTML =
-    transcript.map((u) =>
-      `<div class="u"><span class="spk ${esc(u.speaker)}">${esc(u.speaker.toUpperCase())}</span>${esc(u.text)}</div>`,
-    ).join("") +
+    transcript.map((u) => {
+      const tags: string[] = [];
+      if (u.question?.form && u.question.form !== "not_question") {
+        const weak = u.question.form === "leading" || u.question.form === "stacked";
+        tags.push(`<span class="tag ${weak ? "weak" : ""}" title="rep question">Q${u.question.element ? `·${letterOf(u.question.element)}` : ""} ${esc(label(u.question.form))}</span>`);
+      }
+      if (u.answer && u.answer !== "answered") {
+        const cls = u.answer === "deflected" || u.answer === "changed_subject" ? "bad" : "weak";
+        tags.push(`<span class="tag ${cls}">${esc(u.answer === "confirmed_only" ? 'just "yes"' : label(u.answer))}</span>`);
+      }
+      if (u.certainty && CERT_TAG[u.certainty]) tags.push(`<span class="tag weak">${CERT_TAG[u.certainty]}</span>`);
+      for (const k of u.filed) tags.push(`<span class="tag strong">${esc(letterOf(k))}</span>`);
+      const canFile = u.speaker !== "rep";
+      return `<div class="u"><span class="spk ${esc(u.speaker)}">${esc(u.speaker.toUpperCase())}</span><span class="utext">${esc(u.text)}${
+        tags.length ? `<span class="utags">${tags.join("")}</span>` : ""
+      }</span>${canFile ? `<button class="ibtn file" data-act="file" data-line="${u.id}" title="File this line as evidence">＋</button>` : ""}</div>`;
+    }).join("") +
     (localInterim ? `<div class="u" id="interim">${esc(localInterim)}</div>` : "");
   if (atBottom) tr.scrollTop = tr.scrollHeight;
+
+  // stage-gate verdict
+  const v = snap.verdict;
+  $("verdict").innerHTML = v
+    ? `<div class="verdict v-${esc(v.verdict)}">
+        <div class="vtop"><span class="vname">${VERDICT_NAME[v.verdict] ?? esc(label(v.verdict))}</span>
+          <span class="vprobs">${(v.p * 100).toFixed(0)}% · ${Object.entries(v.probabilities)
+            .filter(([k]) => k !== v.verdict).sort((a, b) => b[1] - a[1])
+            .map(([k, p]) => `${esc(label(k))} ${(p * 100).toFixed(0)}%`).join(" · ")}</span></div>
+        <div class="vbar">${Object.entries(v.probabilities).map(([k, p]) =>
+          `<span style="width:${p * 100}%;background:${VERDICT_COLOR[k] ?? "var(--muted)"}" title="${esc(label(k))}"></span>`).join("")}</div>
+        ${v.drivers.length ? `<div class="vdrivers"><b>Moves it most:</b><br/>${v.drivers.map((d) =>
+          `${esc(letterOf(d.element))} ${d.kind === "red_flag" ? "⚠" : "•"} ${esc(d.text.length > 120 ? d.text.slice(0, 120) + "…" : d.text)}`).join("<br/>")}</div>` : ""}
+      </div>`
+    : `<div class="verdict"><span class="vprobs">Stage-gate verdict appears once there is evidence to judge.</span></div>`;
 
   // element cards
   $("elements").innerHTML = snap.elements.map((e) => {
     const pct = e.pCovered * 100;
     const livePct = Math.min(99.5, e.livePCovered * 100);
     const threshPct = snap.checkThreshold * 100;
-    const gateBlocked = !e.gateMet && e.pCovered >= snap.checkThreshold;
-    const clock = (t: number) => {
-      if (snap.startedAt == null) return "";
-      const s = Math.max(0, Math.round((t - snap.startedAt) / 1000));
-      return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")} `;
-    };
-    const fmt = (x: Finding, max: number) =>
-      `${x.kind === "red_flag" ? "⚠" : "•"} ${clock(x.t)}${x.kind ? `[${x.kind.replace(/_/g, " ")}] ` : ""}(${(x.p * 100).toFixed(0)}%) ${x.text.length > max ? x.text.slice(0, max) + "…" : x.text}`;
-    // strongest evidence first; hover shows the full list in call order
-    const shown = [...e.findings].sort((a, b) => b.p - a.p).slice(0, 3);
-    const earlier = e.findings.length - shown.length;
+    const overThresh = e.pCovered >= snap.checkThreshold;
+    const gateBlocked = !e.gateMet && overThresh;
+    const evidenceBlocked = e.gateMet && overThresh && !e.evidenceMet;
+    const all = expanded.has(e.key);
+    // strongest evidence first; expanded shows everything in call order
+    const shown = all ? e.findings : [...e.findings].sort((a, b) => b.p - a.p).slice(0, 3);
+    const fmt = (x: Finding) => `<div class="f">
+        <span class="ftext">${x.kind === "red_flag" ? "⚠" : "•"} ${clock(x.t)} ${findingTags(x)} ${esc(all || x.text.length <= 110 ? x.text : x.text.slice(0, 110) + "…")}</span>
+        <span class="acts"><button class="ibtn" data-act="move" data-finding="${esc(x.id)}" title="Move to another element or kind">✎</button><button class="ibtn" data-act="dismiss" data-finding="${esc(x.id)}" title="Not evidence — dismiss">✕</button></span>
+      </div>`;
     return `<div class="card ${e.checked ? "checked" : ""}">
       <div class="top">
         <span class="letter">${e.letter}</span>
@@ -115,23 +201,69 @@ function render(snap: Snapshot, transcript: Utterance[]) {
             e.facts.filter((f) => e.gate.includes(f.id) && !f.met).map((f) => f.statement.split(" — ")[0]).join(" OR "),
           )}</div>`
         : ""}
+      ${evidenceBlocked ? `<div class="gatewait">⏳ won't check until there is firsthand evidence (what's noted is hedged, second-hand, a red flag, or just "yes")</div>` : ""}
       ${shown.length
-        ? `<div class="evidence" title="${esc(e.findings.map((x) => fmt(x, 500)).join("\n"))}">${shown
-            .map((x) => esc(fmt(x, 110)))
-            .join("<br/>")}${earlier > 0 ? `<br/><span style="opacity:.65">+${earlier} weaker (hover for all, in call order)</span>` : ""}</div>`
+        ? `<div class="evidence">${shown.map(fmt).join("")}${
+            e.findings.length > 3
+              ? `<span class="more" data-act="expand" data-el="${e.key}">${all ? "show strongest 3 ▴" : `show all ${e.findings.length} ▾`}</span>`
+              : ""}</div>`
         : ""}
     </div>`;
   }).join("");
 
-  // "ask next": gate-blocked elements first (one question from green), then lowest-P open elements
-  const openEls = snap.elements.filter((e) => !e.checked);
-  const blocked = openEls.filter((e) => !e.gateMet && e.pCovered >= snap.checkThreshold);
-  const rest = openEls.filter((e) => !blocked.includes(e)).sort((a, b) => a.pCovered - b.pCovered);
-  const open = [...blocked, ...rest].slice(0, 3);
-  $("asknext").innerHTML =
-    open.length === 0
-      ? `<div class="q" style="border-left-color:var(--good)"><b>ALL COVERED</b><br/>Every element is checked — recap and confirm next steps.</div>`
+  // stakeholders (C)
+  const sh = snap.stakeholders;
+  $("stakeholders").innerHTML = `<h3>Stakeholders</h3>${sh.people.map((p) => {
+    const tests = Object.entries(p.tests).map(([k, val]) =>
+      `<span class="tag ${val >= 0.8 ? "strong" : ""}" title="${esc(label(k))}: ${(val * 100).toFixed(0)}%">${val >= 0.8 ? "✓ " : ""}${esc(label(k))}</span>`).join("");
+    return `<div class="person"><div class="row"><span class="nm">${esc(p.name)}</span>
+        <span class="role">${p.role ? `${esc(label(p.role))} ${(p.roleP * 100).toFixed(0)}%` : "role not established"}</span>
+        <span class="spacer"></span>${p.contact ? "" : `<button class="ibtn" data-act="unperson" data-name="${esc(p.name)}" title="Remove">✕</button>`}</div>
+      <div class="tests">${tests}</div></div>`;
+  }).join("")}
+    ${sh.candidates.length ? `<div class="sub">Mentioned — click to add:</div><div class="chips">${sh.candidates.map((c) =>
+      `<span class="chip" data-act="person" data-name="${esc(c)}">＋ ${esc(c)}</span>`).join("")}</div>` : ""}`;
+
+  // alternatives (G)
+  $("competitors").innerHTML = `<h3>Competition</h3>${snap.competitors.length
+    ? snap.competitors.map((c) => `<div class="rival"><div class="row"><span class="nm">${esc(c.name)}</span>
+        <span class="role">${esc(label(c.status))}${c.p ? ` ${(c.p * 100).toFixed(0)}%` : ""}</span></div>
+        <div class="sub">“${esc(c.quote.length > 110 ? c.quote.slice(0, 110) + "…" : c.quote)}”</div>
+        <div class="ask">Ask: ${esc(c.question)}</div></div>`).join("")
+    : `<div class="sub">No alternative named by the prospect yet.</div>`}`;
+
+  // wrap-up: next-step guard (H) and read-back (F)
+  const ns = snap.nextStep;
+  let wrap = "";
+  if (ns) {
+    const eb = ns.economicBuyer;
+    if (ns.state === "dated_with_eb") wrap += `<div class="banner ok"><b>✓ NEXT STEP DATED${eb ? ` WITH ${esc(eb.toUpperCase())}` : " WITH THE ECONOMIC BUYER"}</b></div>`;
+    else if (ns.state === "dated_contact_only") wrap += `<div class="banner info"><b>NEXT MEETING IS DATED, BUT WITHOUT THE ECONOMIC BUYER</b><br/>${esc(ns.question ?? "")}</div>`;
+    else wrap += `<div class="banner warn"><b>⚑ NO DATED NEXT STEP${ns.state === "vague" ? " — ONLY VAGUE" : ""}</b><br/>${esc(ns.question ?? "")}</div>`;
+  }
+  if (snap.readBack.length) {
+    wrap += `<div class="banner info readback"><b>READ BACK BEFORE YOU HANG UP</b><br/>“Let me make sure I have this right —”<ul>${snap.readBack.map((r) =>
+      `<li>${esc(r.name)}: “${esc(r.quote)}”<span class="st tag ${r.status === "confirmed" ? "strong" : r.status === "corrected" ? "bad" : ""}">${esc(r.status)}</span></li>`).join("")}</ul></div>`;
+  }
+  $("wrap").innerHTML = wrap;
+
+  // ask next (D): Jev's pick from the question ladders; before its first pick, gate-blocked then weakest
+  let ask: string;
+  if (snap.askNext.length) {
+    ask = snap.askNext.map((a) => {
+      const e = byKey.get(a.element);
+      return `<div class="q"><b>${e?.letter ?? ""} · ${esc((e?.name ?? a.element).toUpperCase())}</b> <span class="why">${a.deepens ? "go deeper" : "open gap"} · ${esc(label(a.kind))} · ${(a.p * 100).toFixed(0)}%</span><br/>${esc(a.text)}</div>`;
+    }).join("");
+  } else {
+    const openEls = snap.elements.filter((e) => !e.checked);
+    const blocked = openEls.filter((e) => !e.gateMet && e.pCovered >= snap.checkThreshold);
+    const rest = openEls.filter((e) => !blocked.includes(e)).sort((a, b) => a.pCovered - b.pCovered);
+    const open = [...blocked, ...rest].slice(0, 3);
+    ask = open.length === 0
+      ? `<div class="q" style="border-left-color:var(--good)"><b>ALL COVERED</b><br/>Every element is checked — read back and confirm next steps.</div>`
       : open.map((e) => `<div class="q"><b>${e.letter} · ${e.name.toUpperCase()}${blocked.includes(e) ? " — ONE QUESTION FROM ✓" : ""}</b><br/>${esc(e.suggestions[0] ?? "")}</div>`).join("");
+  }
+  $("asknext").innerHTML = ask;
 
   // threshold control reflects server state
   ($("thresh") as HTMLInputElement).value = String(snap.checkThreshold);
@@ -140,6 +272,91 @@ function render(snap: Snapshot, transcript: Utterance[]) {
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]!));
 const shortFact = (id: string) => id.split("_").slice(1).join(" ");
+
+// ---------- one-click corrections (E) and stakeholder edits (C) ----------
+
+/** what the picker is editing: an existing finding, or a transcript line to file */
+let picking: { findingId?: string; lineId?: number } | null = null;
+
+function openPicker(ev: MouseEvent, target: { findingId?: string; lineId?: number }, text: string, element?: string, kind?: string | null) {
+  if (!last) return;
+  picking = target;
+  const els = last.snap.elements;
+  const elSel = $("pickEl") as HTMLSelectElement;
+  elSel.innerHTML = els.map((e) => `<option value="${e.key}">${e.letter} · ${esc(e.name)}</option>`).join("");
+  elSel.value = element ?? els[0].key;
+  fillKinds(kind ?? undefined);
+  $("pickText").textContent = text;
+  const pk = $("picker");
+  pk.style.display = "block";
+  pk.style.left = `${Math.max(8, Math.min(ev.clientX - 140, innerWidth - 300))}px`;
+  pk.style.top = `${Math.max(8, Math.min(ev.clientY + 12, innerHeight - pk.offsetHeight - 8))}px`;
+}
+
+function fillKinds(selected?: string) {
+  const e = last?.snap.elements.find((x) => x.key === ($("pickEl") as HTMLSelectElement).value);
+  const kSel = $("pickKind") as HTMLSelectElement;
+  kSel.innerHTML = Object.entries(e?.kinds ?? {}).map(([k, d]) => `<option value="${k}" title="${esc(d)}">${esc(label(k))}</option>`).join("");
+  if (selected && e && Object.hasOwn(e.kinds, selected)) kSel.value = selected;
+}
+
+const closePicker = () => { picking = null; $("picker").style.display = "none"; };
+($("pickEl") as HTMLSelectElement).onchange = () => fillKinds();
+$("pickCancel").onclick = closePicker;
+$("pickSave").onclick = () => {
+  if (!picking) return;
+  const element = ($("pickEl") as HTMLSelectElement).value;
+  const kind = ($("pickKind") as HTMLSelectElement).value;
+  if (picking.findingId) send({ type: "correct", correction: { action: "move", findingId: picking.findingId, element, kind } });
+  else if (picking.lineId != null) send({ type: "correct", correction: { action: "file", lineId: picking.lineId, element, kind } });
+  closePicker();
+};
+
+const findFinding = (id: string) => {
+  for (const e of last?.snap.elements ?? []) {
+    const f = e.findings.find((x) => x.id === id);
+    if (f) return { e, f };
+  }
+  return null;
+};
+
+document.addEventListener("click", (ev) => {
+  const t = (ev.target as HTMLElement).closest<HTMLElement>("[data-act]");
+  if (!t) {
+    if (!(ev.target as HTMLElement).closest("#picker")) closePicker();
+    return;
+  }
+  const act = t.dataset.act;
+  if (act === "dismiss" && t.dataset.finding) {
+    send({ type: "correct", correction: { action: "dismiss", findingId: t.dataset.finding } });
+  } else if (act === "move" && t.dataset.finding) {
+    const hit = findFinding(t.dataset.finding);
+    if (hit) openPicker(ev, { findingId: hit.f.id }, hit.f.text, hit.e.key, hit.f.kind);
+  } else if (act === "file" && t.dataset.line) {
+    const line = last?.transcript.find((l) => l.id === Number(t.dataset.line));
+    if (line) openPicker(ev, { lineId: line.id }, line.text);
+  } else if (act === "expand" && t.dataset.el) {
+    if (expanded.has(t.dataset.el)) expanded.delete(t.dataset.el);
+    else expanded.add(t.dataset.el);
+    if (last) render(last.snap, last.transcript);
+  } else if (act === "person" && t.dataset.name) {
+    send({ type: "stakeholder", action: "add", name: t.dataset.name });
+  } else if (act === "unperson" && t.dataset.name) {
+    send({ type: "stakeholder", action: "remove", name: t.dataset.name });
+  } else if (act === "addperson") {
+    const input = $("personName") as HTMLInputElement;
+    if (input.value.trim()) send({ type: "stakeholder", action: "add", name: input.value.trim() });
+    input.value = "";
+  }
+});
+document.addEventListener("keydown", (ev) => {
+  if (ev.key === "Escape") closePicker();
+  if (ev.key === "Enter" && (ev.target as HTMLElement).id === "personName") {
+    const input = ev.target as HTMLInputElement;
+    if (input.value.trim()) send({ type: "stakeholder", action: "add", name: input.value.trim() });
+    input.value = "";
+  }
+});
 
 // ---------- controls ----------
 

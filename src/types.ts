@@ -7,15 +7,46 @@ export interface Utterance {
   text: string;
 }
 
-/** one verbatim transcript utterance tagged as evidence for an element */
+/** a stored transcript line; ids let corrections and findings point at it */
+export interface Line extends Utterance {
+  id: number;
+}
+
+/** one verbatim transcript utterance filed as evidence for an element */
 export interface Finding {
+  /** `${lineId}:${elementKey}` */
+  id: string;
+  lineId: number;
   t: number;
   speaker: Speaker;
   text: string;
-  /** Choice probability that this utterance is evidence for the element */
+  /** Choice probability that this utterance is evidence for the element (1 when the rep filed it) */
   p: number;
   /** evidence kind within the element (e.g. "quantified_cost"), from the second Choice */
   kind: string | null;
+  /** fact / secondhand / hedged / hypothetical */
+  certainty: string | null;
+  /** how this line answered the rep's preceding question (answered, confirmed_only, partial, deflected, …) */
+  answer: string | null;
+  /** the rep question this line deflected, when it did */
+  deflected: string | null;
+  /** "rep" when filed or moved by a one-click correction */
+  source: "jev" | "rep";
+  /** the prospect confirmed it during the read-back */
+  confirmed: boolean;
+  /** counts toward checking: not a red flag, and a firsthand fact (or confirmed in read-back), not a bare "yes" */
+  strong: boolean;
+}
+
+/** a transcript line as the UI shows it, with what Jev made of it */
+export interface TranscriptLine extends Line {
+  /** rep lines: what the question was about and its form */
+  question?: { element: string | null; form: string | null };
+  /** prospect lines: how they answered the rep's question */
+  answer?: string | null;
+  certainty?: string | null;
+  /** element keys this line is filed under */
+  filed: string[];
 }
 
 export interface FactState {
@@ -39,16 +70,72 @@ export interface ElementSnapshot {
   /** most recent fast-loop P(level ≥ 2) */
   livePCovered: number;
   confidence: number;
-  /** pCovered cleared threshold AND gate facts (if any) are established */
+  /** pCovered cleared threshold AND gate facts (if any) are established AND firsthand evidence exists */
   checked: boolean;
   /** false while a required gate fact is still unestablished */
   gateMet: boolean;
+  /** at least one strong (firsthand, non-red-flag) finding */
+  evidenceMet: boolean;
   /** fact ids that can satisfy the gate (empty = no gate) */
   gate: string[];
   facts: FactState[];
-  /** every tagged utterance for this element, in call order — the call notes */
+  /** every finding for this element, in call order — the call notes */
   findings: Finding[];
+  /** evidence kinds (id → description), for correcting a finding's kind */
+  kinds: Record<string, string>;
+  /** unfilled ladder questions in depth order (all of them once the ladder is full) */
   suggestions: string[];
+}
+
+export interface AskItem {
+  element: string;
+  kind: string;
+  text: string;
+  p: number;
+  /** true when it deepens an element that is already checked */
+  deepens: boolean;
+}
+
+export interface Stakeholder {
+  name: string;
+  /** the prospect on this call (evidence = their own lines) */
+  contact: boolean;
+  role: string | null;
+  roleP: number;
+  /** latched Champion tests: power, influence, personal_win, action → probability */
+  tests: Record<string, number>;
+  mentions: number;
+}
+
+export interface Competitor {
+  name: string;
+  status: string;
+  p: number;
+  question: string;
+  /** latest prospect line about it */
+  quote: string;
+}
+
+export interface ReadBackPoint {
+  element: string;
+  name: string;
+  findingId: string;
+  quote: string;
+  status: "pending" | "confirmed" | "corrected";
+}
+
+export interface NextStep {
+  state: string;
+  p: number;
+  question: string | null;
+  economicBuyer: string | null;
+}
+
+export interface Verdict {
+  verdict: string;
+  p: number;
+  probabilities: Record<string, number>;
+  drivers: { findingId: string; element: string; kind: string | null; text: string; p: number }[];
 }
 
 export interface CostState {
@@ -65,6 +152,14 @@ export interface EngineSnapshot {
   startedAt: number | null;
   updatedAt: number;
   checkThreshold: number;
+  phase: { current: string | null; p: number; wrapUp: boolean };
+  askNext: AskItem[];
+  stakeholders: { people: Stakeholder[]; candidates: string[] };
+  competitors: Competitor[];
+  nextStep: NextStep | null;
+  readBack: ReadBackPoint[];
+  verdict: Verdict | null;
+  corrections: number;
   cost: CostState;
   lastError: string | null;
 }

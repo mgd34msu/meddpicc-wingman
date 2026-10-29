@@ -23,29 +23,76 @@ next.
 
 Three layers feed one latching scorecard:
 
-- **Per-utterance classification.** Each prospect statement goes through a Jev
-  **Choice**: which MEDDPICC element does it provide evidence for, or none? The
-  elements compete with each other, so a statement lands in the *right* element.
-  The cost of a problem is Pain, not Metrics. SOC 2 is Decision Criteria, not
-  Paper Process. A second Choice assigns an evidence kind within that element,
-  such as `quantified_cost`, `compelling_event`, `commitment` or `red_flag`.
-  Red flags like a noncommittal contact or "we'd figure it out" are kept as
-  qualification gaps; they never count as coverage. On mixed call audio, a
-  speaker Choice first drops anything the rep says.
+- **Per-utterance classification.** Each prospect statement goes through Jev
+  **Choices**:
+  - **Element:** which MEDDPICC element the statement is evidence for, or none.
+    The elements compete, so a statement lands in the *right* one. The cost of a
+    problem is Pain, not Metrics. SOC 2 is Decision Criteria, not Paper Process.
+  - **Kind:** the evidence kind within that element, such as `quantified_cost`,
+    `compelling_event`, `commitment` or `red_flag`.
+  - **Certainty:** whether the main claim is a firsthand fact, secondhand,
+    hedged, or hypothetical.
+  - **Q→A:** when the rep spoke just before, which element the rep's question
+    was about, its form (open, closed, leading, stacked), and whether the
+    prospect answered it, only agreed ("yeah"), answered part of it, deflected
+    it, or changed the subject. A deflection becomes a red flag on the element
+    that was asked about.
+  - **Speaker:** on mixed call audio, anything the rep says is dropped.
 - **Fast loop** (debounced to about 700ms, over the last ~2,200 characters):
-  scores all 8 elements on graded **Score** rubrics, plus **Noul** fact checks
-  for gate facts that aren't established yet.
-- **Sweep loop** (every 45s): rescores the whole transcript. Jev takes up to 32K
-  tokens, so evidence that came up once forty minutes ago still counts.
-- **Latching.** For each element we keep the highest P(level ≥ 2) seen so far.
-  An element checks when that probability clears 0.65 (adjustable live) **and**
-  one of its gate facts is established. For example, Competition needs a
-  competitor the prospect named, and Champion needs a concrete action. A checked
-  element stays checked.
+  scores all 8 elements on graded **Score** rubrics, plus **Noul** checks for
+  gate facts that aren't established yet. It also picks the next question and
+  tracks the call phase.
+- **Sweep loop** (every 45s): rescores the whole transcript, so evidence from
+  forty minutes ago still counts.
+- **Checking.** For each element we keep the highest P(level ≥ 2) seen so far.
+  An element checks only when all three hold:
+  - that probability clears 0.65 (adjustable live);
+  - one of its gate facts is established, e.g. a competitor the prospect named
+    for Competition, or a concrete action for Champion;
+  - there is at least one piece of **firsthand evidence**: not a red flag, not
+    hedged, secondhand or hypothetical, not a bare "yes" to the rep's question.
+    Evidence the prospect confirms during the read-back counts as firsthand.
 
-All of the methodology lives in `src/rubrics.ts`: element definitions,
-classification descriptions, evidence kinds, rubrics, gate facts, and suggested
-questions. That file is the product.
+## Live coaching
+
+- **Ask next.** Each element has a ladder of curated questions in the order
+  MEDDPICC digs (Pain: problem → impact → cost → cost of doing nothing;
+  Economic Buyer: named → authority → access). On every fast-loop pass, a Jev
+  Choice picks from those questions based on what was just said. It prefers a
+  follow-up on the current thread, then open gaps over covered elements.
+- **Corrections.** On any finding: ✎ moves it to another element or kind, and ✕
+  dismisses it. On any prospect line in the transcript: ＋ files it by hand.
+  Every correction is appended to `data/labels.jsonl` as a labeled example,
+  with what the classifier had predicted. That file holds real call text, so
+  `data/` is ignored by git.
+- **Stakeholders.** Names the prospect mentions are offered as one-click
+  suggestions; you can also type a person or role. For each person, Jev
+  classifies their role (economic buyer, champion, coach, technical evaluator,
+  end user, blocker) and runs the Champion tests: power, influence, personal
+  win, action. The contact on the call is always tracked.
+- **Competition.** When the prospect names a vendor, a Choice decides its role
+  in this deal: alternative, incumbent, integration or build platform, or
+  unrelated. Alternatives and incumbents get a live row. Building in-house and
+  staying with the status quo are detected on their own. Each row has a status
+  (incumbent, evaluating, preferred, eliminated, price check, unclear) and the
+  follow-up question for that status.
+- **Next-step guard.** Jev detects when the call is wrapping up, then checks
+  what next step was agreed: a dated meeting with the economic buyer, a dated
+  meeting with only the current contact, something vague, or nothing. Until a
+  meeting is dated, a banner shows the question to ask.
+- **Read-back.** At wrap-up, a read-back script lists each covered element in
+  the prospect's own words. As the prospect responds, each point is marked
+  confirmed (upgraded to firsthand) or corrected (the old finding is replaced by
+  the correction).
+- **Stage-gate verdict.** A Jev Choice over the whole evidence ledger: advance,
+  needs discovery, at risk, or disqualify. It shows the probability and the
+  three findings that drive it most.
+
+Everything here is Jev Choices, Scores and Nouls over fixed options and
+curated questions. Nothing is generated. All of the methodology lives in
+`src/rubrics.ts`: element definitions, classification descriptions, evidence
+kinds, rubrics, gate facts, question ladders, and every option set above. That
+file is the product.
 
 ## Transcript sources
 
@@ -101,20 +148,30 @@ bun run replay examples/discovery-call.jsonl --speed 25 --out report.json
 
 This prints when each element checks (by call clock), which facts were
 established, and the final scorecard. Open elements come with the next question
-to ask. It also prints every filed finding with its kind and probability, plus
-the Jev spend. Use recorded calls to tune the rubrics and thresholds.
+to ask. It also prints:
+- every finding, with its kind, certainty and answer quality
+- the rep's questions, with deflected and only-agreed answers
+- stakeholders, competition, wrap-up (next step and read-back), the verdict,
+  the next questions, and the Jev spend
+
+Add `--add-people` to confirm every suggested stakeholder, the way a rep
+clicking them would. Use recorded calls to tune the rubrics and thresholds.
 
 ## Export
 
 The **⬇ Export** button, or `GET /api/export?session=<id>`, returns a MEDDPICC
-deal review: for each element, its status (COVERED or GAP), the verbatim
-evidence with kinds, what is still unknown, and the next question. The full
-snapshot and transcript come with it.
+deal review:
+- for each element, its status (COVERED or GAP), the verbatim evidence (with
+  kind, certainty, answer quality, and whether it was confirmed or filed by
+  you), what is still unknown, and the next question
+- the verdict, stakeholders, competition, next step, read-back, and dismissed
+  findings
+- the full snapshot and the annotated transcript
 
 ## Cost
 
 Jev input costs $0.042 per million tokens, and output is free. A 5-minute call
-runs about $0.002–0.003.
+runs about $0.005–0.008.
 
 ## Configuration
 
@@ -132,8 +189,10 @@ Engine tuning (thresholds, cadence, window sizes) lives in `src/config.ts`.
 
 ```
 src/
-  rubrics.ts        MEDDPICC definitions, classification, rubrics, gates, questions
-  engine.ts         fast/sweep scoring, per-utterance classification, latching, export
+  rubrics.ts        MEDDPICC definitions, classification, rubrics, gates, question ladders, option sets
+  engine.ts         scoring loops, classification, corrections, stakeholders, competition,
+                    next step, read-back, verdict, export
+  names.ts          candidate names from a line (Jev decides what each one is)
   jev.ts            Jev client (official SDK)
   server.ts         Bun.serve: UI, WebSocket sessions, demo/caption/export routes
   tts.ts            ElevenLabs demo voices, with a disk cache

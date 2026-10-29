@@ -1,6 +1,7 @@
 // Replay harness: feed a recorded call through the engine and watch
 // elements check off. Usage:
-//   bun run replay examples/discovery-call.jsonl [--speed 25] [--out report.json]
+//   bun run replay examples/discovery-call.jsonl [--speed 25] [--out report.json] [--add-people]
+// --add-people confirms every suggested stakeholder name, as a rep clicking them would.
 
 import { WingmanEngine } from "../engine";
 import { createDecider } from "../jev";
@@ -10,9 +11,11 @@ const args = process.argv.slice(2);
 let path = "examples/discovery-call.jsonl";
 let speed = 25;
 let outPath: string | null = null;
+let addPeople = false;
 for (let i = 0; i < args.length; i++) {
   if (args[i] === "--speed") speed = Number(args[++i]) || 25;
   else if (args[i] === "--out") outPath = args[++i] ?? null;
+  else if (args[i] === "--add-people") addPeople = true;
   else if (!args[i].startsWith("--")) path = args[i];
 }
 
@@ -22,7 +25,13 @@ const checkedAt = new Map<string, string>();
 const factsMet = new Set<string>();
 let clock = "0:00";
 
+let wrapAt: string | null = null;
 engine.onUpdate((snap) => {
+  if (addPeople) for (const name of snap.stakeholders.candidates) engine.addStakeholder(name);
+  if (snap.phase.wrapUp && !wrapAt) {
+    wrapAt = clock;
+    console.log(`  ⏱ [${clock}] call is wrapping up`);
+  }
   for (const e of snap.elements) {
     if (e.checked && !checkedAt.has(e.key)) {
       checkedAt.set(e.key, clock);
@@ -65,13 +74,56 @@ for (const e of snap.elements) {
     }`,
   );
   if (!e.checked) console.log(`         ask next: "${e.suggestions[0]}"`);
+  else if (!e.evidenceMet) console.log(`         no firsthand evidence yet`);
 }
 console.log("\n— Call notes (all findings, verbatim) —");
 for (const e of snap.elements) {
   if (e.findings.length === 0) continue;
   console.log(`  ${e.letter} ${e.name}:`);
-  for (const f of e.findings) console.log(`     • [${f.kind ?? "?"}] (${(f.p * 100).toFixed(0)}%) "${f.text}"`);
+  for (const f of e.findings) {
+    const tags = [
+      f.kind ?? "?",
+      f.certainty,
+      f.answer && f.answer !== "answered" && !f.deflected ? f.answer : null,
+      f.deflected ? "deflected" : null,
+      f.confirmed ? "confirmed" : null,
+      f.strong ? "STRONG" : null,
+    ].filter(Boolean);
+    console.log(`     ${f.kind === "red_flag" ? "⚠" : "•"} [${tags.join(", ")}] (${(f.p * 100).toFixed(0)}%) "${f.text}"`);
+  }
 }
+
+console.log("\n— Rep questions —");
+for (const l of engine.transcriptTail(10_000)) {
+  if (l.question) console.log(`  Q ${l.question.element ?? "—"} / ${l.question.form ?? "?"}: "${l.text}"`);
+  if (l.answer && l.answer !== "answered") console.log(`    ↳ ${l.answer}: "${l.text}"`);
+}
+
+console.log("\n— Stakeholders —");
+for (const p of snap.stakeholders.people) {
+  const passed = Object.entries(p.tests).filter(([, v]) => v >= 0.8).map(([k]) => k);
+  console.log(`  ${p.name}: ${p.role ?? "?"} (${(p.roleP * 100).toFixed(0)}%) tests passed: ${passed.join(", ") || "none"}`);
+}
+if (snap.stakeholders.candidates.length) console.log(`  suggested: ${snap.stakeholders.candidates.join(", ")}`);
+
+console.log("\n— Competition —");
+for (const c of snap.competitors) console.log(`  ${c.name}: ${c.status} (${(c.p * 100).toFixed(0)}%) → ask "${c.question}"`);
+if (!snap.competitors.length) console.log("  none named by the prospect");
+
+console.log("\n— Wrap-up —");
+console.log(`  phase: ${snap.phase.current} · wrapping up: ${snap.phase.wrapUp}`);
+if (snap.nextStep) console.log(`  next step: ${snap.nextStep.state}${snap.nextStep.question ? ` → ask "${snap.nextStep.question}"` : ""}`);
+for (const r of snap.readBack) console.log(`  read back ${r.name}: ${r.status} — "${r.quote}"`);
+
+console.log("\n— Stage-gate verdict —");
+if (snap.verdict) {
+  const v = snap.verdict;
+  console.log(`  ${v.verdict.toUpperCase()} (${(v.p * 100).toFixed(0)}%) · ${Object.entries(v.probabilities).map(([k, p]) => `${k} ${(p * 100).toFixed(0)}%`).join(" · ")}`);
+  for (const d of v.drivers) console.log(`    driver (${(d.p * 100).toFixed(0)}%) ${d.element}/${d.kind}: "${d.text}"`);
+} else console.log("  none");
+
+console.log("\n— Ask next —");
+for (const a of snap.askNext) console.log(`  (${(a.p * 100).toFixed(0)}%) ${a.element}/${a.kind}: "${a.text}"`);
 
 console.log(
   `\n  cost: ${snap.cost.calls} Jev calls · ${(snap.cost.inputTokens / 1000).toFixed(1)}k input tokens · ~$${snap.cost.estUsd.toFixed(4)}`,
