@@ -986,31 +986,35 @@ export class WingmanEngine {
 
   /**
    * D: candidate next questions — each element's next ladder step, two deep where the talk just was
-   * (`depth` overrides that to list every open step, for refreshing questions already on screen)
+   * (`depth` overrides that to list every open step, for refreshing questions already on screen).
+   * A checked element is satisfied, so its questions are no longer needed.
    */
   private askCandidates(depth?: number): Map<string, AskItem> {
     const recentIds = new Set(this.lines.filter((l) => l.speaker !== "rep").slice(-3).map((l) => l.id));
     const out = new Map<string, AskItem>();
     for (const e of this.elements) {
-      const steps = this.openSteps(e);
+      if (this.isChecked(e)) continue;
+      // every step answered but still not checked (a gate fact or the probability is short):
+      // keep its core question up rather than letting a real gap drop off the panel
+      const open = this.openSteps(e);
+      const steps = open.length ? open : e.def.ladder.slice(0, 1);
       const recent = e.findings.some((f) => recentIds.has(f.lineId));
-      const deepens = this.isChecked(e);
       // over the line but not checked: answering this completes the element
-      const completes = !deepens && e.pCov >= this.checkThreshold;
+      const completes = e.pCov >= this.checkThreshold;
       for (const s of steps.slice(0, depth ?? (recent ? 2 : 1))) {
-        out.set(`${e.def.key}.${s.kind}`, { element: e.def.key, kind: s.kind, text: s.q, p: 0, deepens, completes });
+        out.set(`${e.def.key}.${s.kind}`, { element: e.def.key, kind: s.kind, text: s.q, p: 0, completes });
       }
     }
     return out;
   }
 
   /**
-   * how much a question matters for qualifying the deal: completing an element beats an open gap,
-   * which beats going deeper on a covered one; earlier ladder steps beat later ones. Jev's relevance
-   * to the current moment only orders questions within a tier.
+   * how much a question matters for qualifying the deal: completing an element beats any other open
+   * gap; earlier ladder steps beat later ones. Jev's relevance to the current moment only orders
+   * questions within a tier.
    */
   private askImportance(a: AskItem, rel: number): number {
-    const tier = a.completes ? 3 : a.deepens ? 1 : 2;
+    const tier = a.completes ? 3 : 2;
     const def = ELEMENTS.find((d) => d.key === a.element)!;
     const step = Math.max(0, def.ladder.findIndex((l) => l.kind === a.kind));
     return tier - CONFIG.askStepPenalty * step + CONFIG.askRelevanceWeight * rel;
@@ -1043,9 +1047,10 @@ export class WingmanEngine {
         const cur = scored.get(s.id) ?? { ...open.get(s.id)!, id: s.id, p: round2(rel), importance: this.askImportance(open.get(s.id)!, rel) };
         return { ...cur, since: s.since };
       });
+    // candidates were built when this pass started; anything answered or covered since is dropped
     const waiting = () =>
       [...scored.values()]
-        .filter((c) => !this.askSlots.some((s) => s.id === c.id))
+        .filter((c) => open.has(c.id) && !this.askSlots.some((s) => s.id === c.id))
         .sort((a, b) => b.importance - a.importance);
     // fill free slots with the most important waiting questions
     for (const c of waiting()) {
@@ -1092,11 +1097,11 @@ export class WingmanEngine {
           instructions:
             pre +
             "Which question should the REP ask next? Prefer a natural follow-up that digs deeper into what the PROSPECT just said; " +
-            "otherwise prefer filling an open MEDDPICC gap over deepening a covered element. Never pick something the prospect just answered.",
+            "otherwise prefer the question that completes an element. Never pick something the prospect just answered.",
           criteria: Object.fromEntries(
             [...ask].map(([id, a]) => [
               id,
-              `"${a.text}" — ${a.deepens ? "deepens covered" : "fills open gap"} ${name(a.element)} (${a.kind.replace(/_/g, " ")})`,
+              `"${a.text}" — ${a.completes ? "completes" : "fills open gap in"} ${name(a.element)} (${a.kind.replace(/_/g, " ")})`,
             ]),
           ),
         };
@@ -1397,7 +1402,11 @@ export class WingmanEngine {
       updatedAt: Date.now(),
       checkThreshold: this.checkThreshold,
       phase: { current: this.phase.current, p: round2(this.phase.p), wrapUp: this.wrapUp },
-      askNext: this.askSlots.map(({ id: _id, importance: _imp, since: _since, ...a }) => a),
+      // a question answered or an element covered since the last pass leaves the panel right away
+      askNext: (() => {
+        const open = this.askCandidates(Number.MAX_SAFE_INTEGER);
+        return this.askSlots.filter((s) => open.has(s.id)).map(({ id: _id, importance: _imp, since: _since, ...a }) => a);
+      })(),
       stakeholders: { people, candidates: this.candidates.map((c) => c.name) },
       competitors,
       nextStep: this.wrapUp

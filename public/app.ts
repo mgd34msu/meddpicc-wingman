@@ -13,7 +13,7 @@ interface ElementSnapshot {
   confidence: number; checked: boolean; gateMet: boolean; evidenceMet: boolean; gate: string[];
   facts: FactState[]; findings: Finding[]; kinds: Record<string, string>; suggestions: string[];
 }
-interface AskItem { element: string; kind: string; text: string; p: number; deepens: boolean; completes: boolean }
+interface AskItem { element: string; kind: string; text: string; p: number; completes: boolean }
 interface Stakeholder { name: string; contact: boolean; role: string | null; roleP: number; tests: Record<string, number>; mentions: number }
 interface Competitor { name: string; status: string; label: string; p: number; question: string; quote: string }
 interface ReadBackPoint { element: string; name: string; findingId: string; quote: string; status: string }
@@ -253,7 +253,7 @@ function render(snap: Snapshot, transcript: Line[]) {
   if (snap.askNext.length) {
     ask = snap.askNext.map((a) => {
       const e = byKey.get(a.element);
-      const why = a.completes ? "ONE QUESTION FROM ✓" : a.deepens ? "go deeper" : "open gap";
+      const why = a.completes ? "ONE QUESTION FROM ✓" : "open gap";
       return `<div class="q"><b>${e?.letter ?? ""} · ${esc((e?.name ?? a.element).toUpperCase())}</b> <span class="why">${why} · ${esc(label(a.kind))}</span><br/>${esc(a.text)}</div>`;
     }).join("");
   } else {

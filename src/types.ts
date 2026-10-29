@@ -92,8 +92,6 @@ export interface AskItem {
   kind: string;
   text: string;
   p: number;
-  /** true when it deepens an element that is already checked */
-  deepens: boolean;
   /** true when the element is over the line but not checked: this question can complete it */
   completes: boolean;
 }

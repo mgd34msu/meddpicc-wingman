@@ -57,9 +57,18 @@ Three layers feed one latching scorecard:
 
 - **Ask next.** Each element has a ladder of curated questions in the order
   MEDDPICC digs (Pain: problem → impact → cost → cost of doing nothing;
-  Economic Buyer: named → authority → access). On every fast-loop pass, a Jev
-  Choice picks from those questions based on what was just said. It prefers a
-  follow-up on the current thread, then open gaps over covered elements.
+  Economic Buyer: named → authority → access). Up to three questions are
+  shown, and the panel is built to be readable during a call:
+  - a question stays in its slot until it's answered, its element is covered,
+    or a clearly more important question is waiting (and never within its
+    first 10 seconds);
+  - importance: a question that completes an element (one question from ✓)
+    beats any other open gap, and earlier ladder steps beat later ones;
+  - Jev's sense of what fits the current moment, smoothed over several passes,
+    only orders questions within that ranking, so a passing remark can't push
+    out a more important question;
+  - questions for covered elements never show; once everything is covered
+    the panel says so.
 - **Corrections.** On any finding: ✎ moves it to another element or kind, and ✕
   dismisses it. On any prospect line in the transcript: ＋ files it by hand.
   Every correction is appended to `data/labels.jsonl` as a labeled example,
