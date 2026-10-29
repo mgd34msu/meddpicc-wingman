@@ -123,7 +123,7 @@ if (snap.verdict) {
 } else console.log("  none");
 
 console.log("\n— Ask next —");
-for (const a of snap.askNext) console.log(`  (${(a.p * 100).toFixed(0)}%) ${a.element}/${a.kind}: "${a.text}"`);
+for (const a of snap.askNext) console.log(`  ${a.completes ? "completes" : a.deepens ? "deeper" : "open gap"} ${a.element}/${a.kind}: "${a.text}"`);
 
 console.log(
   `\n  cost: ${snap.cost.calls} Jev calls · ${(snap.cost.inputTokens / 1000).toFixed(1)}k input tokens · ~$${snap.cost.estUsd.toFixed(4)}`,

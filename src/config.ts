@@ -38,6 +38,17 @@ export const CONFIG = {
   /** P(discovery) that un-latches an early wrap-up before any read-back or next step */
   discoveryResumeMin: 0.8,
 
+  /** ask-next panel: slots, how long a question stays before it can be displaced, and how much
+   *  more important a question must be to displace one */
+  askSlots: 3,
+  askDwellMs: 10_000,
+  askReplaceMargin: 0.3,
+  /** importance lost per ladder step (earlier steps matter more) */
+  askStepPenalty: 0.15,
+  /** smoothing for Jev's per-pass relevance, and its weight within a tier */
+  askRelevanceAlpha: 0.3,
+  askRelevanceWeight: 0.5,
+
   /** min probability for a Q→A, certainty, or entity Choice to be acted on */
   choiceMin: 0.5,
   /** Noul probability at which a named vendor counts as a real alternative */

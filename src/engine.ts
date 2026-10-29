@@ -159,7 +159,10 @@ export class WingmanEngine {
   private corrections = 0;
 
   // ask-next (D)
-  private askNext: AskItem[] = [];
+  /** the ask-next slots on screen; each stays until answered or displaced by something more important */
+  private askSlots: (AskItem & { id: string; importance: number; since: number })[] = [];
+  /** smoothed Jev relevance per candidate question id */
+  private askRel = new Map<string, number>();
 
   // names (C, G)
   private entities = new Map<string, string>(); // lowercased candidate → entity type
@@ -220,7 +223,8 @@ export class WingmanEngine {
     this.interim = null;
     this.dismissed = [];
     this.corrections = 0;
-    this.askNext = [];
+    this.askSlots = [];
+    this.askRel = new Map();
     this.entities = new Map();
     this.candidates = [];
     this.people = [{ name: CONTACT_NAME, aliases: [], contact: true, role: null, roleP: 0, tests: new Map(), dirty: false }];
@@ -973,24 +977,89 @@ export class WingmanEngine {
 
   // ---------- question building & answer application ----------
 
-  /** a ladder step is filled once firsthand evidence of its kind exists */
+  /** a ladder step is filled once firsthand evidence of its kind, or of a kind that presupposes it, exists */
   private openSteps(e: ElementRuntime) {
-    return e.def.ladder.filter((s) => !e.findings.some((f) => f.kind === s.kind && f.strong));
+    return e.def.ladder.filter(
+      (s) => !e.findings.some((f) => f.strong && (f.kind === s.kind || (f.kind !== null && s.impliedBy?.includes(f.kind)))),
+    );
   }
 
-  /** D: candidate next questions — each element's next ladder step, two deep where the talk just was */
-  private askCandidates(): Map<string, AskItem> {
+  /**
+   * D: candidate next questions — each element's next ladder step, two deep where the talk just was
+   * (`depth` overrides that to list every open step, for refreshing questions already on screen)
+   */
+  private askCandidates(depth?: number): Map<string, AskItem> {
     const recentIds = new Set(this.lines.filter((l) => l.speaker !== "rep").slice(-3).map((l) => l.id));
     const out = new Map<string, AskItem>();
     for (const e of this.elements) {
       const steps = this.openSteps(e);
       const recent = e.findings.some((f) => recentIds.has(f.lineId));
       const deepens = this.isChecked(e);
-      for (const s of steps.slice(0, recent ? 2 : 1)) {
-        out.set(`${e.def.key}.${s.kind}`, { element: e.def.key, kind: s.kind, text: s.q, p: 0, deepens });
+      // over the line but not checked: answering this completes the element
+      const completes = !deepens && e.pCov >= this.checkThreshold;
+      for (const s of steps.slice(0, depth ?? (recent ? 2 : 1))) {
+        out.set(`${e.def.key}.${s.kind}`, { element: e.def.key, kind: s.kind, text: s.q, p: 0, deepens, completes });
       }
     }
     return out;
+  }
+
+  /**
+   * how much a question matters for qualifying the deal: completing an element beats an open gap,
+   * which beats going deeper on a covered one; earlier ladder steps beat later ones. Jev's relevance
+   * to the current moment only orders questions within a tier.
+   */
+  private askImportance(a: AskItem, rel: number): number {
+    const tier = a.completes ? 3 : a.deepens ? 1 : 2;
+    const def = ELEMENTS.find((d) => d.key === a.element)!;
+    const step = Math.max(0, def.ladder.findIndex((l) => l.kind === a.kind));
+    return tier - CONFIG.askStepPenalty * step + CONFIG.askRelevanceWeight * rel;
+  }
+
+  /**
+   * keep the panel readable: a question stays in its slot until it's answered (no longer a candidate)
+   * or a clearly more important one displaces it — never within its dwell time
+   */
+  private updateAsk(cands: Map<string, AskItem>, probs: Record<string, number> | null) {
+    // questions on screen but not offered this pass decay toward zero relevance too
+    for (const id of new Set([...cands.keys(), ...this.askSlots.map((s) => s.id)])) {
+      const prev = this.askRel.get(id) ?? 0;
+      this.askRel.set(id, prev + CONFIG.askRelevanceAlpha * ((probs?.[id] ?? 0) - prev));
+    }
+    const scored = new Map(
+      [...cands].map(([id, a]) => {
+        const rel = this.askRel.get(id) ?? 0;
+        return [id, { ...a, id, p: round2(rel), importance: this.askImportance(a, rel) }];
+      }),
+    );
+    const now = Date.now();
+    // only an answer frees a slot: a question still open stays even when the talk has moved on;
+    // everything on screen gets its standing refreshed in place
+    const open = this.askCandidates(Number.MAX_SAFE_INTEGER);
+    this.askSlots = this.askSlots
+      .filter((s) => open.has(s.id))
+      .map((s) => {
+        const rel = this.askRel.get(s.id) ?? 0;
+        const cur = scored.get(s.id) ?? { ...open.get(s.id)!, id: s.id, p: round2(rel), importance: this.askImportance(open.get(s.id)!, rel) };
+        return { ...cur, since: s.since };
+      });
+    const waiting = () =>
+      [...scored.values()]
+        .filter((c) => !this.askSlots.some((s) => s.id === c.id))
+        .sort((a, b) => b.importance - a.importance);
+    // fill free slots with the most important waiting questions
+    for (const c of waiting()) {
+      if (this.askSlots.length >= CONFIG.askSlots) break;
+      this.askSlots.push({ ...c, since: now });
+    }
+    // displace the least important settled slot only for a clearly more important question
+    for (const c of waiting()) {
+      const settled = this.askSlots.filter((s) => now - s.since >= CONFIG.askDwellMs);
+      if (settled.length === 0) break;
+      const weakest = settled.reduce((a, b) => (b.importance < a.importance ? b : a));
+      if (c.importance < weakest.importance + CONFIG.askReplaceMargin) break;
+      this.askSlots[this.askSlots.indexOf(weakest)] = { ...c, since: now };
+    }
   }
 
   private buildQuestions(pass: "fast" | "sweep"): { questions: Record<string, JevQuestion>; ask: Map<string, AskItem> } {
@@ -1111,15 +1180,7 @@ export class WingmanEngine {
       }
     }
     const askAns = res.answers.ask;
-    if (ask && askAns && askAns.type === "choice") {
-      this.askNext = Object.entries(askAns.probabilities)
-        .filter(([id]) => ask.has(id))
-        .sort((a, b) => b[1] - a[1])
-        .slice(0, 3)
-        .map(([id, p]) => ({ ...ask.get(id)!, p: round2(p) }));
-    } else if (ask) {
-      this.askNext = [...ask.values()].slice(0, 1);
-    }
+    if (ask) this.updateAsk(ask, askAns && askAns.type === "choice" ? askAns.probabilities : null);
     const ns = res.answers.next_step;
     if (latch && ns && ns.type === "choice") {
       const p = ns.probabilities[ns.choice] ?? 0;
@@ -1336,7 +1397,7 @@ export class WingmanEngine {
       updatedAt: Date.now(),
       checkThreshold: this.checkThreshold,
       phase: { current: this.phase.current, p: round2(this.phase.p), wrapUp: this.wrapUp },
-      askNext: this.askNext,
+      askNext: this.askSlots.map(({ id: _id, importance: _imp, since: _since, ...a }) => a),
       stakeholders: { people, candidates: this.candidates.map((c) => c.name) },
       competitors,
       nextStep: this.wrapUp

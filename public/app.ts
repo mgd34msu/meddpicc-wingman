@@ -13,7 +13,7 @@ interface ElementSnapshot {
   confidence: number; checked: boolean; gateMet: boolean; evidenceMet: boolean; gate: string[];
   facts: FactState[]; findings: Finding[]; kinds: Record<string, string>; suggestions: string[];
 }
-interface AskItem { element: string; kind: string; text: string; p: number; deepens: boolean }
+interface AskItem { element: string; kind: string; text: string; p: number; deepens: boolean; completes: boolean }
 interface Stakeholder { name: string; contact: boolean; role: string | null; roleP: number; tests: Record<string, number>; mentions: number }
 interface Competitor { name: string; status: string; label: string; p: number; question: string; quote: string }
 interface ReadBackPoint { element: string; name: string; findingId: string; quote: string; status: string }
@@ -247,12 +247,14 @@ function render(snap: Snapshot, transcript: Line[]) {
   }
   $("wrap").innerHTML = wrap;
 
-  // ask next (D): Jev's pick from the question ladders; before its first pick, gate-blocked then weakest
+  // ask next (D): stable slots from the engine (a question stays until answered or outranked);
+  // before the first scoring pass, gate-blocked then weakest
   let ask: string;
   if (snap.askNext.length) {
     ask = snap.askNext.map((a) => {
       const e = byKey.get(a.element);
-      return `<div class="q"><b>${e?.letter ?? ""} · ${esc((e?.name ?? a.element).toUpperCase())}</b> <span class="why">${a.deepens ? "go deeper" : "open gap"} · ${esc(label(a.kind))} · ${(a.p * 100).toFixed(0)}%</span><br/>${esc(a.text)}</div>`;
+      const why = a.completes ? "ONE QUESTION FROM ✓" : a.deepens ? "go deeper" : "open gap";
+      return `<div class="q"><b>${e?.letter ?? ""} · ${esc((e?.name ?? a.element).toUpperCase())}</b> <span class="why">${why} · ${esc(label(a.kind))}</span><br/>${esc(a.text)}</div>`;
     }).join("");
   } else {
     const openEls = snap.elements.filter((e) => !e.checked);

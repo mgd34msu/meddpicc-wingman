@@ -33,9 +33,10 @@ export interface ElementDef {
   /**
    * depth ladder of curated discovery questions, in the order MEDDPICC digs
    * (e.g. Pain: problem → impact → cost → cost of inaction); each step seeks one
-   * evidence kind and is filled once firsthand evidence of that kind exists
+   * evidence kind and is filled once firsthand evidence of that kind exists, or of a
+   * kind that presupposes it (`impliedBy`: naming who signs off identifies the buyer)
    */
-  ladder: { kind: string; q: string }[];
+  ladder: { kind: string; q: string; impliedBy?: string[] }[];
 }
 
 const PREAMBLE =
@@ -125,7 +126,7 @@ export const ELEMENTS: ElementDef[] = [
         "budget owner unknown or avoided: not sure who signs off, 'we'd figure that out later', or the contact isn't involved in budget decisions — a qualification gap",
     },
     ladder: [
-      { kind: "identified", q: "Whose budget would this come out of?" },
+      { kind: "identified", q: "Whose budget would this come out of?", impliedBy: ["authority", "access"] },
       { kind: "authority", q: "Does that sign-off sit with them alone, or does it go higher above a certain amount?" },
       { kind: "access", q: "Could we get them into the next conversation?" },
     ],
@@ -207,9 +208,9 @@ export const ELEMENTS: ElementDef[] = [
         "no defined process or timeline: 'we'd figure it out', 'no real timeline', 'lots of cooks', deferring ('maybe eventually', 'let me look at the materials first'), or dates unrelated to the purchase — a qualification gap",
     },
     ladder: [
-      { kind: "stakeholders", q: "Who else weighs in before a decision gets made?" },
+      { kind: "stakeholders", q: "Who else weighs in before a decision gets made?", impliedBy: ["steps"] },
       { kind: "steps", q: "Walk me through what happens between now and a signed decision." },
-      { kind: "timeline", q: "When do you need a decision made by?" },
+      { kind: "timeline", q: "When do you need a decision made by?", impliedBy: ["compelling_event"] },
       { kind: "compelling_event", q: "Is there an event driving that date — a renewal, an audit, a launch?" },
     ],
   },
@@ -295,7 +296,7 @@ export const ELEMENTS: ElementDef[] = [
         "weak or denied pain: things are 'okay', 'not on fire', no impact they can name, or they don't track it — a qualification gap",
     },
     ladder: [
-      { kind: "problem", q: "What's not working today?" },
+      { kind: "problem", q: "What's not working today?", impliedBy: ["impact", "quantified_cost", "workaround", "cost_of_inaction"] },
       { kind: "impact", q: "Who feels that most, and how does it show up?" },
       { kind: "quantified_cost", q: "What does that cost you — in hours, dollars, or errors?" },
       { kind: "cost_of_inaction", q: "What happens if nothing changes this year?" },
@@ -383,7 +384,7 @@ export const ELEMENTS: ElementDef[] = [
         "denies or deflects alternatives: not looking at anyone, just gathering info — a qualification gap",
     },
     ladder: [
-      { kind: "vendor", q: "Are you looking at other options for this?" },
+      { kind: "vendor", q: "Are you looking at other options for this?", impliedBy: ["status", "internal_build", "incumbent_status_quo"] },
       { kind: "status", q: "Where are you with the other options — demos, trials?" },
       { kind: "internal_build", q: "Is building it in-house on the table?" },
       { kind: "incumbent_status_quo", q: "What happens if you stick with what you have today?" },
