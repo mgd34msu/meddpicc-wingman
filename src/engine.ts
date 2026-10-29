@@ -30,6 +30,7 @@ import { candidateNames, mentions } from "./names";
 import type { Decider, JevAnswer, JevQuestion, JevResponse } from "./jev";
 import type {
   AskItem,
+  CallAnalysis,
   Competitor,
   EngineSnapshot,
   ElementSnapshot,
@@ -156,6 +157,8 @@ export class WingmanEngine {
 
   // corrections (E)
   private dismissed: (Finding & { element: string; reason: string })[] = [];
+  /** written analysis sent back by an MCP client; cleared with the call */
+  private analysis: CallAnalysis | null = null;
   private corrections = 0;
 
   // ask-next (D)
@@ -224,6 +227,7 @@ export class WingmanEngine {
     this.notes = new Map();
     this.interim = null;
     this.dismissed = [];
+    this.analysis = null;
     this.corrections = 0;
     this.askSlots = [];
     this.askRel = new Map();
@@ -1516,6 +1520,14 @@ export class WingmanEngine {
     };
   }
 
+  setAnalysis(a: CallAnalysis) {
+    this.analysis = a;
+  }
+
+  getAnalysis(): CallAnalysis | null {
+    return this.analysis;
+  }
+
   exportReport() {
     const snapshot = this.snapshot();
     // MEDDPICC deal-review format: coverage, evidence, what we still don't know, what to ask
@@ -1544,6 +1556,7 @@ export class WingmanEngine {
       economicBuyer: this.economicBuyer(),
       readBack: snapshot.readBack,
       dismissed: this.dismissed,
+      analysis: this.analysis,
       snapshot,
       transcript: this.transcriptTail(this.lines.length),
     };

@@ -4,10 +4,10 @@ import { appendFile, mkdir } from "node:fs/promises";
 import { dirname } from "node:path";
 import { WingmanEngine, type Correction, type LabelRecord } from "./engine";
 import { createDecider } from "./jev";
-import { buildReportPdf } from "./report";
+import { buildReportPdf, callData } from "./report";
 import { WhisperBridge } from "./sources/whisper";
 import { prewarm, synthesize, ttsAvailable } from "./tts";
-import type { Speaker, Utterance } from "./types";
+import type { CallAnalysis, Speaker, Utterance } from "./types";
 import type { ServerWebSocket } from "bun";
 
 // ---------- sessions: one engine per client session ----------
@@ -91,6 +91,43 @@ function resolveSession(url: URL): Session | null {
   return id ? getSession(id) : null;
 }
 
+/** an existing session only (the MCP routes must never create an empty one): ?session=, else the newest */
+function findSession(url: URL): { id: string; s: Session } | null {
+  const id = url.searchParams.get("session") ?? newestSessionId;
+  const s = id ? sessions.get(id) : undefined;
+  return id && s ? { id, s } : null;
+}
+
+const str = (v: unknown, max: number) => (typeof v === "string" && v.trim() && v.length <= max ? v.trim() : null);
+const strList = (v: unknown) =>
+  v === undefined ? [] : Array.isArray(v) && v.length <= 12 && v.every((x) => str(x, 600)) ? (v as string[]).map((x) => x.trim()) : null;
+
+/** a written analysis from an MCP client, validated */
+function parseAnalysis(b: any): CallAnalysis | string {
+  if (!b || typeof b !== "object") return "body must be a JSON object";
+  const author = str(b.author, 40);
+  const summary = str(b.summary, 5000);
+  if (!author) return "author is required (at most 40 characters)";
+  if (!summary) return "summary is required (at most 5000 characters)";
+  const sections = b.sections ?? [];
+  if (!Array.isArray(sections) || sections.length > 12 || !sections.every((x: any) => str(x?.title, 120) && str(x?.body, 6000))) {
+    return "sections must be at most 12 items of { title (≤120 chars), body (≤6000 chars) }";
+  }
+  const risks = strList(b.risks);
+  const nextSteps = strList(b.nextSteps);
+  const coaching = strList(b.coaching);
+  if (!risks || !nextSteps || !coaching) return "risks, nextSteps and coaching must be lists of at most 12 strings (≤600 chars each)";
+  return {
+    author,
+    summary,
+    sections: sections.map((x: any) => ({ title: x.title.trim(), body: x.body.trim() })),
+    risks,
+    nextSteps,
+    coaching,
+    receivedAt: Date.now(),
+  };
+}
+
 // reap sessions with no open sockets after 30 minutes idle
 const reaper = setInterval(() => {
   const now = Date.now();
@@ -150,6 +187,52 @@ const server = Bun.serve<WSData>({
       const s = resolveSession(new URL(req.url));
       if (!s) return Response.json({ error: "no active session" }, { status: 404 });
       return Response.json(s.engine.exportReport());
+    },
+
+    /** calls in memory, newest activity first (for the MCP server) */
+    "/api/sessions": () =>
+      Response.json(
+        [...sessions.entries()]
+          .map(([id, s]) => {
+            const snap = s.engine.snapshot();
+            return {
+              session: id,
+              newest: id === newestSessionId,
+              lines: snap.utteranceCount,
+              startedAt: snap.startedAt,
+              lastActivity: s.lastSeen,
+              openInBrowser: s.sockets.size > 0,
+              verdict: snap.verdict?.verdict ?? null,
+              qualified: snap.elements.filter((e) => e.checked).map((e) => e.name),
+              hasAnalysis: !!s.engine.getAnalysis(),
+            };
+          })
+          .sort((a, b) => b.lastActivity - a.lastActivity),
+      ),
+
+    /** one call, compact, for an LLM to analyze */
+    "/api/call": (req: Request) => {
+      const found = findSession(new URL(req.url));
+      if (!found) return Response.json({ error: "no such session" }, { status: 404 });
+      return Response.json({ session: found.id, ...callData(found.s.engine.exportReport()) });
+    },
+
+    /** the written analysis an MCP client sends back; it goes into the PDF report */
+    "/api/analysis": {
+      POST: async (req: Request) => {
+        const found = findSession(new URL(req.url));
+        if (!found) return Response.json({ ok: false, error: "no such session" }, { status: 404 });
+        let body: unknown;
+        try {
+          body = await req.json();
+        } catch {
+          return Response.json({ ok: false, error: "body must be JSON" }, { status: 400 });
+        }
+        const a = parseAnalysis(body);
+        if (typeof a === "string") return Response.json({ ok: false, error: a }, { status: 400 });
+        found.s.engine.setAnalysis(a);
+        return Response.json({ ok: true, session: found.id });
+      },
     },
 
     /** the end-of-call report as a PDF */

@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "meddpicc-wingman": {
+      "command": "bun",
+      "args": ["src/mcp.ts"],
+      "env": { "WINGMAN_URL": "http://localhost:3000" }
+    }
+  }
+}

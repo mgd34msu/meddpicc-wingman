@@ -196,10 +196,43 @@ call report as a PDF. It contains:
   certainty, and answer quality
 - the full annotated **transcript**
 
-Everything in the report comes from what Jev classified during the call. Quotes
-are the prospect's own words; nothing is generated.
+The **Summary** and **Call analysis** prose comes from Claude or Codex through
+the MCP server (below). Jev only classifies, so without that the report holds
+Jev's scoring and quotes, and the Call analysis section says how to add it.
 
 `GET /api/export?session=<id>` still returns the same data as JSON.
+
+## Call analysis with Claude or Codex (MCP)
+
+`src/mcp.ts` is an MCP server (stdio) that connects Claude Code or Codex to a
+running Wingman. The client reads the call, writes the analysis, and sends it
+back, and the PDF report includes it.
+
+| Tool | What it does |
+|---|---|
+| `list_calls` | calls in memory, newest first, with verdict and whether an analysis exists |
+| `get_call` | the annotated transcript, evidence per element, facts, verdict, people, competition, next step, read-back, metrics |
+| `submit_analysis` | stores the summary, titled sections, risks, next steps, and rep coaching |
+| `save_report` | saves the PDF (default `~/Downloads`) |
+
+There is also an `analyze_call` prompt. With no session given, every tool uses the most recent call.
+
+**Claude Code:** `.mcp.json` in this repo registers the server. Open Claude Code
+in the project, approve `meddpicc-wingman`, and ask it to "analyze the last
+Wingman call" (or run `/mcp__meddpicc-wingman__analyze_call`).
+
+**Codex:**
+
+```sh
+codex mcp add meddpicc-wingman --env WINGMAN_URL=http://localhost:3000 -- bun /path/to/meddpicc-wingman/src/mcp.ts
+```
+
+Codex asks before each MCP tool call. To skip that, add
+`default_tools_approval_mode = "approve"` under `[mcp_servers.meddpicc-wingman]`
+in `~/.codex/config.toml`.
+
+Wingman must be running (`bun run dev`); `WINGMAN_URL` points the MCP server at
+it. Calls live in Wingman's memory, so analyze before restarting it.
 
 ## Cost
 
@@ -225,7 +258,8 @@ src/
   rubrics.ts        MEDDPICC definitions, classification, rubrics, gates, question ladders, option sets
   engine.ts         scoring loops, classification, corrections, stakeholders, competition,
                     next step, read-back, verdict, export
-  report.ts         the PDF call report (pdfkit)
+  report.ts         the PDF call report (pdfkit), and the call data the MCP server serves
+  mcp.ts            MCP server for Claude / Codex: read a call, submit its analysis, save the PDF
   names.ts          candidate names from a line (Jev decides what each one is)
   jev.ts            Jev client (official SDK)
   server.ts         Bun.serve: UI, WebSocket sessions, demo/caption/export/report routes

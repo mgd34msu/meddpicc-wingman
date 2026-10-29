@@ -142,6 +142,21 @@ export interface Verdict {
   drivers: { findingId: string; element: string; kind: string | null; text: string; p: number }[];
 }
 
+/** the written analysis an MCP client (Claude, Codex) sends back after reading the call */
+export interface CallAnalysis {
+  /** who wrote it, e.g. "Claude" or "Codex" */
+  author: string;
+  /** executive summary, plain paragraphs */
+  summary: string;
+  /** titled analysis sections, e.g. "Pain", "Buying process", "Rep performance" */
+  sections: { title: string; body: string }[];
+  risks: string[];
+  nextSteps: string[];
+  coaching: string[];
+  /** epoch ms */
+  receivedAt: number;
+}
+
 export interface CostState {
   calls: number;
   inputTokens: number;

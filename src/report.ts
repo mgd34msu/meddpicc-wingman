@@ -8,7 +8,7 @@
 import PDFDocument from "pdfkit";
 import type { WingmanEngine } from "./engine";
 import { ANSWER_QUALITY, STAKEHOLDER_ROLE, VERDICT } from "./rubrics";
-import type { ElementSnapshot, Finding, TranscriptLine } from "./types";
+import type { CallAnalysis, ElementSnapshot, Finding, TranscriptLine } from "./types";
 
 type Report = ReturnType<WingmanEngine["exportReport"]>;
 type Doc = PDFKit.PDFDocument;
@@ -227,6 +227,29 @@ class Writer {
     this.gap(3);
   }
 
+  /** written text from the analysis: paragraphs, with "- " lines as bullets and markdown emphasis dropped */
+  prose(s: string, o: { color?: string; size?: number } = {}) {
+    const lines = s.replace(/\*\*|__|`/g, "").replace(/^#+\s*/gm, "").split(/\n/);
+    let para: string[] = [];
+    const flush = () => {
+      if (!para.length) return;
+      const t = para.join(" ");
+      this.space(this.height(t, W, "Helvetica", o.size ?? 9.5, 2.5) + 4);
+      this.text(t, { size: o.size, color: o.color, gap: 2.5 });
+      this.gap(6);
+      para = [];
+    };
+    for (const raw of lines) {
+      const line = raw.trim();
+      if (!line) flush();
+      else if (/^([-*•]|\d+[.)])\s+/.test(line)) {
+        flush();
+        this.bullet(line.replace(/^([-*•]|\d+[.)])\s+/, ""));
+      } else para.push(line);
+    }
+    flush();
+  }
+
   /** a prospect quote with a colored rule and optional tags underneath */
   quote(text: string, meta: string, color: string, indent = 0) {
     const x = PAGE.m + indent + 10;
@@ -297,7 +320,13 @@ export async function buildReportPdf(r: Report): Promise<Uint8Array<ArrayBuffer>
   doc.y = 140;
 
   // ----- summary -----
+  const an = r.analysis as CallAnalysis | null;
   w.section("Summary");
+  if (an?.summary) {
+    w.prose(an.summary);
+    w.text(`Written by ${an.author} from this call's transcript and Jev scoring.`, { size: 7.5, color: C.faint });
+    w.gap(10);
+  }
   if (v) {
     w.text(VERDICT[v.verdict] ?? "", { color: C.muted, font: "Helvetica-Oblique" });
     w.gap(8);
@@ -377,6 +406,33 @@ export async function buildReportPdf(r: Report): Promise<Uint8Array<ArrayBuffer>
   if (ns?.question) w.bullet(`Ask: "${ns.question}"`, { color: C.accent });
 
   // ----- scorecard -----
+  // ----- written analysis (from the MCP client) -----
+  w.section("Call analysis", an ? `Written by ${an.author} from the transcript and Jev scoring.` : undefined);
+  if (!an) {
+    w.text(
+      "No written analysis for this call yet. Ask Claude or Codex, connected to the Wingman MCP server, to analyze this call, then download the report again.",
+      { color: C.muted },
+    );
+    w.gap(6);
+  } else {
+    for (const sec of an.sections) {
+      w.space(60);
+      w.text(sec.title, { font: "Helvetica-Bold", size: 10.5, color: C.navy });
+      w.gap(4);
+      w.prose(sec.body);
+      w.gap(4);
+    }
+    const list = (title: string, items: string[], color: string) => {
+      if (!items.length) return;
+      w.label(title, color);
+      for (const it of items) w.bullet(it, { color });
+      w.gap(6);
+    };
+    list("Risks", an.risks, C.bad);
+    list("Recommended next steps", an.nextSteps, C.good);
+    list("Coaching for the rep", an.coaching, C.accent);
+  }
+
   w.section("MEDDPICC scorecard", `An element is qualified when its coverage clears ${pct(threshold)} (the tick), its key fact is established, and at least one firsthand statement backs it.`, 150);
   {
     const cols = { tile: PAGE.m, name: PAGE.m + 30, status: PAGE.m + 175, bar: PAGE.m + 262, ev: PAGE.m + 372, need: PAGE.m + 420 };
@@ -415,7 +471,7 @@ export async function buildReportPdf(r: Report): Promise<Uint8Array<ArrayBuffer>
   }
 
   // ----- call analysis -----
-  w.section("Call analysis", "How the conversation went: who talked, how the rep asked, how the prospect answered.", 140);
+  w.section("Call metrics", "How the conversation went: who talked, how the rep asked, how the prospect answered.", 140);
   {
     const total = stats.repWords + stats.prospectWords || 1;
     const openRate = stats.asked ? stats.forms.open / stats.asked : 0;
@@ -687,4 +743,72 @@ export async function buildReportPdf(r: Report): Promise<Uint8Array<ArrayBuffer>
     o += c.length;
   }
   return out;
+}
+
+// ---------- call data for an MCP client to analyze ----------
+
+/** the call as an LLM reads it: compact, labeled, every quote verbatim */
+export function callData(r: Report) {
+  const snap = r.snapshot;
+  const stats = callStats(r);
+  const when = (t: number) => clock(t - stats.t0);
+  const names = new Map(snap.elements.map((e) => [e.key, e.name]));
+  return {
+    generatedAt: r.generatedAt,
+    timeFormat: "every `at` and `duration` is minutes:seconds from the start of the call",
+    duration: clock(stats.duration),
+    verdict: r.verdict && {
+      verdict: r.verdict.verdict,
+      probability: r.verdict.p,
+      meaning: VERDICT[r.verdict.verdict],
+      drivers: r.verdict.drivers.map((d) => ({ element: names.get(d.element), kind: d.kind, quote: d.text })),
+    },
+    elements: snap.elements.map((e) => {
+      const st = elementStatus(e, snap.checkThreshold);
+      return {
+        element: e.name,
+        status: st.label,
+        note: st.note,
+        coverage: e.pCovered,
+        facts: e.facts.map((f) => ({ fact: factText(f.statement), established: f.met, required: e.gate.includes(f.id) })),
+        evidence: e.findings.map((f) => ({
+          at: when(f.t),
+          speaker: f.speaker,
+          quote: f.text,
+          kind: f.kind,
+          certainty: f.certainty,
+          answer: f.answer,
+          dodged: f.deflected,
+          countsTowardQualifying: f.strong,
+          confirmedInReadBack: f.confirmed,
+        })),
+        openQuestions: e.checked ? [] : e.suggestions,
+      };
+    }),
+    people: r.stakeholders.map((p) => ({
+      name: p.contact ? "the contact on this call" : p.name,
+      role: p.role,
+      roleProbability: p.roleP,
+      championTests: p.tests,
+    })),
+    competition: r.competitors.map((c) => ({ name: c.name, status: c.label, quote: c.quote })),
+    nextStep: r.nextStep ? { state: r.nextStep.state, economicBuyer: r.economicBuyer } : "call did not reach a wrap-up",
+    readBack: r.readBack.map((p) => ({ element: p.name, quote: p.quote, status: p.status })),
+    metrics: {
+      repWords: stats.repWords,
+      prospectWords: stats.prospectWords,
+      repQuestionForms: stats.forms,
+      prospectAnswers: stats.answers,
+      evidenceCertainty: stats.certainty,
+    },
+    transcript: (r.transcript as TranscriptLine[]).map((l) => ({
+      at: when(l.t),
+      speaker: l.speaker,
+      text: l.text,
+      ...(l.question?.form && l.question.form !== "not_question" ? { questionForm: l.question.form } : {}),
+      ...(l.answer && l.answer !== "not_a_reply" ? { answer: l.answer } : {}),
+      ...(l.filed.length ? { filedUnder: l.filed.map((k) => names.get(k)) } : {}),
+    })),
+    previousAnalysis: r.analysis,
+  };
 }
