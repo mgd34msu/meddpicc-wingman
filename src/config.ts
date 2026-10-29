@@ -31,6 +31,13 @@ export const CONFIG = {
   tagConcurrency: 2,
   maxFindingsPerElement: 30,
 
+  /** longest single transcript line kept (captions are unauthenticated input) */
+  maxUtteranceChars: 2000,
+  /** new candidate names judged per line (each adds two Choices to the tag call) */
+  maxNamesPerLine: 6,
+  /** P(discovery) that un-latches an early wrap-up before any read-back or next step */
+  discoveryResumeMin: 0.8,
+
   /** min probability for a Q→A, certainty, or entity Choice to be acted on */
   choiceMin: 0.5,
   /** Noul probability at which a named vendor counts as a real alternative */

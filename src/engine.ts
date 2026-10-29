@@ -189,6 +189,8 @@ export class WingmanEngine {
   // stakeholder + verdict passes
   private auxTimer: ReturnType<typeof setTimeout> | null = null;
   private auxRunning = false;
+  /** epoch of the aux run that owns auxRunning */
+  private auxEpoch = 0;
   /** follow-up checks started outside the tag queue (read-back on wrap-up) */
   private followUps = 0;
 
@@ -257,6 +259,7 @@ export class WingmanEngine {
     this.tagQueue = [];
     if (this.auxTimer) clearTimeout(this.auxTimer);
     this.auxTimer = null;
+    this.auxRunning = false; // an in-flight run from the old call discards its result by epoch
     this.cost = { calls: 0, inputTokens: 0, estUsd: 0 };
     this.lastError = null;
     this.initState();
@@ -274,7 +277,7 @@ export class WingmanEngine {
 
   addUtterance(u: Utterance) {
     const speaker = safeSpeaker(u.speaker);
-    const text = String(u.text ?? "").trim();
+    const text = String(u.text ?? "").trim().slice(0, CONFIG.maxUtteranceChars);
     if (!text) return;
     const prior = this.lines.slice(-CONFIG.tagContext);
     const line: Line = { id: this.nextLineId++, t: Number(u.t) || Date.now(), speaker, text };
@@ -428,7 +431,15 @@ export class WingmanEngine {
       };
     }
     // names not seen before: what are they, and what role does a vendor play in this deal?
-    const fresh = candidateNames(line.text).filter((n) => !this.entities.has(n.toLowerCase()));
+    // a name is settled once it's a confident person/other, or a vendor that's already a rival;
+    // anything else (unsure, or a vendor not yet competing) is asked again when it comes up again
+    const fresh = candidateNames(line.text)
+      .filter((n) => {
+        const known = this.entities.get(n.toLowerCase());
+        if (!known) return true;
+        return known === "vendor_product" && !this.rivals.some((r) => r.aliases.some((a) => a.toLowerCase() === n.toLowerCase()));
+      })
+      .slice(0, CONFIG.maxNamesPerLine);
     fresh.forEach((name, i) => {
       questions[`ent_${i}`] = {
         type: "choice",
@@ -485,15 +496,18 @@ export class WingmanEngine {
     );
 
     let added = false;
-    for (const [key, p] of picks) {
+    // the rep already filed this line by hand while it was being tagged: their call stands
+    const repFiled = this.elements.some((x) => x.findings.some((f) => f.lineId === line.id && f.source === "rep"));
+    for (const [key, p] of repFiled ? [] : picks) {
       const e = this.elements.find((x) => x.def.key === key);
       if (!e || e.findings.length >= CONFIG.maxFindingsPerElement) continue;
+      if (e.findings.some((f) => f.lineId === line.id)) continue;
       e.findings.push(this.makeFinding(line, key, p, kindOf(key), note.certainty ?? null, answer, "jev"));
       added = true;
     }
 
     // a deflected or dodged question is a red flag on the element the rep asked about
-    if (askedAbout && (answer === "deflected" || answer === "changed_subject")) {
+    if (askedAbout && !repFiled && (answer === "deflected" || answer === "changed_subject")) {
       const e = this.elements.find((x) => x.def.key === askedAbout)!;
       const existing = e.findings.find((f) => f.lineId === line.id);
       if (existing) {
@@ -513,11 +527,12 @@ export class WingmanEngine {
     fresh.forEach((name, i) => {
       const type = top(res.answers[`ent_${i}`]);
       const kind = type && type.p >= CONFIG.choiceMin ? type.choice : "other";
-      this.entities.set(name.toLowerCase(), kind);
+      if (type && type.p >= CONFIG.choiceMin) this.entities.set(name.toLowerCase(), kind);
       if (kind === "person") this.addCandidate(name);
       const role = top(res.answers[`vrole_${i}`]);
       if (kind === "vendor_product" && role && COMPETING_ROLES.has(role.choice) && role.p >= CONFIG.choiceMin) {
-        if (!this.rivals.some((r) => mentions(name, r.aliases))) {
+        const same = (r: Rival) => mentions(name, r.aliases) || r.aliases.some((a) => mentions(a, [name]));
+        if (!this.rivals.some(same)) {
           const incumbent = role.choice === "incumbent";
           this.rivals.push({
             name,
@@ -580,6 +595,11 @@ export class WingmanEngine {
 
   /** apply a rep correction; returns the labeled example to persist, or null if it didn't apply */
   correct(c: Correction): LabelRecord | null {
+    // corrections arrive over the wire: reject anything not shaped like one
+    if (!c || typeof c !== "object") return null;
+    if (c.action === "file" && typeof c.lineId !== "number") return null;
+    if (c.action !== "file" && typeof c.findingId !== "string") return null;
+    if (c.action !== "dismiss" && (typeof c.element !== "string" || typeof c.kind !== "string")) return null;
     const element = (key: string) => this.elements.find((e) => e.def.key === key);
     if (c.action === "file") {
       const line = this.lines.find((l) => l.id === c.lineId);
@@ -587,7 +607,8 @@ export class WingmanEngine {
       if (!line || line.speaker === "rep" || !target || !Object.hasOwn(target.def.kinds, c.kind)) return null;
       const note = this.notes.get(line.id);
       target.findings = target.findings.filter((f) => f.lineId !== line.id);
-      target.findings.push(this.makeFinding(line, c.element, 1, c.kind, note?.certainty ?? null, note?.answer ?? null, "rep"));
+      // the rep vouches for a line Jev never judged; a judged hedge or hypothetical stays one
+      target.findings.push(this.makeFinding(line, c.element, 1, c.kind, note?.certainty ?? "fact", note?.answer ?? null, "rep"));
       return this.recorded("file", line, note?.top ?? null, note?.certainty ?? null, { element: c.element, kind: c.kind });
     }
 
@@ -641,13 +662,22 @@ export class WingmanEngine {
   // ---------- stakeholders (C) ----------
 
   private addCandidate(name: string) {
-    const first = name.split(" ")[0].toLowerCase();
-    const known = [...this.candidates, ...this.people].find((x) =>
-      x.aliases.some((a) => a.toLowerCase() === name.toLowerCase() || a.split(" ")[0].toLowerCase() === first),
-    );
+    const lower = name.toLowerCase();
+    const first = lower.split(" ")[0];
+    const full = name.includes(" ");
+    // same person: an exact name match, or a bare first name against a full name with that first name
+    // ("Dana" and "Dana Whitfield" are one person; "Dana Whitfield" and "Dana Smith" are two)
+    const known = [...this.candidates, ...this.people].find((x) => {
+      if ("contact" in x && x.contact) return false;
+      const k = x.name.toLowerCase();
+      if (k === lower) return true;
+      if (full && !k.includes(" ")) return k === first;
+      if (!full && k.includes(" ")) return k.split(" ")[0] === lower;
+      return false;
+    });
     if (known) {
-      // a fuller name for someone already known ("Dana" → "Dana Whitfield")
-      if (name.length > known.name.length && !("contact" in known && known.contact)) {
+      // a fuller name for someone known only by first name ("Dana" → "Dana Whitfield")
+      if (full && !known.name.includes(" ")) {
         known.aliases = [...new Set([name, ...known.aliases])];
         known.name = name;
       }
@@ -763,7 +793,7 @@ export class WingmanEngine {
       r.quote = line.text;
       // the latest clear status wins; "unclear" never overwrites a known one, and an
       // incumbent stays the incumbent unless the prospect takes a stance on it
-      if (st.choice === "incumbent") r.incumbent = true;
+      if (st.choice === "incumbent" && st.p >= CONFIG.choiceMin) r.incumbent = true;
       const stance = st.choice === "preferred" || st.choice === "eliminated";
       if (r.incumbent && !stance) {
         r.status = "incumbent";
@@ -789,7 +819,7 @@ export class WingmanEngine {
       const state = this.readBack.get(e.def.key);
       const frozen = state && state.status !== "pending";
       if (!frozen && !this.isChecked(e)) continue;
-      let f = frozen ? this.findFinding(state!.findingId) : undefined;
+      let f = frozen ? (this.findFinding(state!.findingId) ?? this.findingOnLine(state!.findingId)) : undefined;
       if (!frozen) {
         f = e.findings.filter((x) => x.strong && x.lineId < this.wrapUpLineId).sort((a, b) => b.p - a.p)[0];
         if (!f) continue;
@@ -811,6 +841,16 @@ export class WingmanEngine {
       this.wrapUp = true;
       this.scheduleFast(); // next tick asks about the agreed next step
     }
+  }
+
+  /** the finding now on the same transcript line (after a rep moved it to another element) */
+  private findingOnLine(id: string): Finding | undefined {
+    const lineId = Number(id.split(":")[0]);
+    for (const e of this.elements) {
+      const f = e.findings.find((x) => x.lineId === lineId);
+      if (f) return f;
+    }
+    return undefined;
   }
 
   private findFinding(id: string): Finding | undefined {
@@ -851,9 +891,12 @@ export class WingmanEngine {
       const outcome = top(res.answers[`rb_${i}`]);
       const rb = this.readBack.get(pt.element);
       const e = this.elements.find((x) => x.def.key === pt.element);
-      if (!rb || !e || !outcome) return;
-      // a correction discards evidence, so it needs more certainty than a confirmation
-      if (outcome.choice === "corrected" && outcome.p >= CONFIG.readBackCorrectMin) {
+      // another check may have settled this point, or re-picked its evidence, while this one was in flight
+      if (!rb || !e || !outcome || rb.status !== "pending" || rb.findingId !== pt.findingId) return;
+      // a correction discards evidence, so it needs more certainty than a confirmation, and a
+      // replacement: the prospect's correcting statement filed under this same element
+      const replacement = e.findings.some((x) => x.lineId > this.wrapUpLineId && x.kind !== "red_flag");
+      if (outcome.choice === "corrected" && outcome.p >= CONFIG.readBackCorrectMin && replacement) {
         // the prospect's correction replaces the old finding (the correcting line is filed by its own tag call)
         const f = e.findings.find((x) => x.id === pt.findingId);
         if (f) {
@@ -891,7 +934,10 @@ export class WingmanEngine {
     const hadInterim = this.interim !== null;
     const seenUpTo = this.lines[this.lines.length - 1]?.id ?? 0;
     const state = this.transcriptText(CONFIG.fastWindowChars, true);
-    if (!state.trim()) return;
+    if (!state.trim()) {
+      this.dirty = false; // nothing to score (an interim was cleared before the timer fired)
+      return;
+    }
     const ep = this.epoch;
     this.inFlight = true;
     this.dirty = false;
@@ -1035,6 +1081,18 @@ export class WingmanEngine {
     const ph = res.answers.phase;
     if (ph && ph.type === "choice") {
       this.phase = { current: ph.choice, p: ph.probabilities[ph.choice] ?? 0 };
+      // an early "I have a hard stop at 3" must not end the call: discovery resuming clears it,
+      // unless a read-back or an agreed next step already happened
+      const agreedStep = this.nextStep && this.nextStep.state !== "none";
+      if (
+        latch && this.wrapUp && !this.readBackLineId && !agreedStep &&
+        (ph.probabilities.discovery ?? 0) >= CONFIG.discoveryResumeMin
+      ) {
+        this.wrapUp = false;
+        this.wrapUpLineId = 0;
+        this.nextStep = null;
+        this.readBack.clear();
+      }
       if (latch && !this.wrapUp && (ph.probabilities.wrap_up ?? 0) >= CONFIG.wrapUpMin) {
         this.wrapUp = true;
         // the phase was judged on the transcript as it stood when this pass started
@@ -1088,6 +1146,7 @@ export class WingmanEngine {
   private async runAux() {
     this.auxRunning = true;
     const ep = this.epoch;
+    this.auxEpoch = ep;
     let retryIn: number | null = null;
     try {
       for (const p of this.people) {
@@ -1104,7 +1163,8 @@ export class WingmanEngine {
     } catch (e) {
       this.fail(e);
     } finally {
-      this.auxRunning = false;
+      // a run orphaned by reset() leaves the flag to the new call's runs
+      if (this.auxEpoch === ep) this.auxRunning = false;
       if (ep === this.epoch) {
         if (retryIn !== null) this.scheduleAux(retryIn);
         else if (this.people.some((p) => p.dirty) || this.ledgerVersion !== this.verdictVersion) this.scheduleAux();
@@ -1122,11 +1182,18 @@ export class WingmanEngine {
       `Covered: ${covered} of 8 elements. Red flags: ${flags}.`,
     ];
     let n = 0;
+    // every element gets a fair share of driver options, its red flags and strongest evidence first
+    const perElement = Math.ceil(CONFIG.maxDriverOptions / this.elements.length);
     for (const e of this.elements) {
       out.push(`${e.def.name} — ${this.isChecked(e) ? "COVERED" : "NOT COVERED"}`);
+      const eligible = new Set(
+        [...e.findings]
+          .sort((a, b) => Number(b.kind === "red_flag") - Number(a.kind === "red_flag") || Number(b.strong) - Number(a.strong) || b.p - a.p)
+          .slice(0, perElement),
+      );
       for (const f of e.findings) {
         const id = `F${++n}`;
-        if (driverIds.size < CONFIG.maxDriverOptions) driverIds.set(id, f);
+        if (eligible.has(f)) driverIds.set(id, f);
         const tags = [
           f.kind?.replace(/_/g, " "),
           f.certainty && f.certainty !== "fact" ? f.certainty : null,
