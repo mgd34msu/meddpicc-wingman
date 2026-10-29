@@ -77,6 +77,8 @@ interface Person {
 interface Rival {
   name: string;
   aliases: string[];
+  /** what they use today for this problem — a fact about the relationship, kept unless a stance overrides it */
+  incumbent: boolean;
   status: string;
   p: number;
   quote: string;
@@ -507,7 +509,15 @@ export class WingmanEngine {
       const role = top(res.answers[`vrole_${i}`]);
       if (kind === "vendor_product" && role && COMPETING_ROLES.has(role.choice) && role.p >= CONFIG.choiceMin) {
         if (!this.rivals.some((r) => mentions(name, r.aliases))) {
-          this.rivals.push({ name, aliases: [name], status: "unclear", p: 0, quote: line.text });
+          const incumbent = role.choice === "incumbent";
+          this.rivals.push({
+            name,
+            aliases: [name],
+            incumbent,
+            status: incumbent ? "incumbent" : "unclear",
+            p: incumbent ? role.p : 0,
+            quote: line.text,
+          });
           added = true;
         }
         mentioned.add(name);
@@ -709,7 +719,9 @@ export class WingmanEngine {
   // ---------- alternatives (G) ----------
 
   private ensureRival(name: string, quote: string): string {
-    if (!this.rivals.some((r) => r.name === name)) this.rivals.push({ name, aliases: [], status: "unclear", p: 0, quote });
+    if (!this.rivals.some((r) => r.name === name)) {
+      this.rivals.push({ name, aliases: [], incumbent: false, status: "unclear", p: 0, quote });
+    }
     return name;
   }
 
@@ -740,8 +752,14 @@ export class WingmanEngine {
       const st = top(res.answers[`st_${i}`]);
       if (!r || !st) return;
       r.quote = line.text;
-      // the latest clear status wins; "unclear" never overwrites a known one
-      if (st.choice !== "unclear" && st.p >= CONFIG.choiceMin) {
+      // the latest clear status wins; "unclear" never overwrites a known one, and an
+      // incumbent stays the incumbent unless the prospect takes a stance on it
+      if (st.choice === "incumbent") r.incumbent = true;
+      const stance = st.choice === "preferred" || st.choice === "eliminated";
+      if (r.incumbent && !stance) {
+        r.status = "incumbent";
+        if (st.choice === "incumbent") r.p = st.p;
+      } else if (st.choice !== "unclear" && st.p >= CONFIG.choiceMin) {
         r.status = st.choice;
         r.p = st.p;
       } else if (r.p === 0) {
