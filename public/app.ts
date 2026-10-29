@@ -469,7 +469,7 @@ $("btnDemo").onclick = () => {
 };
 $("btnSweep").onclick = () => send({ type: "control", action: "sweep" });
 $("btnReset").onclick = () => send({ type: "control", action: "reset" });
-$("btnExport").onclick = () => { window.open(`/api/export?session=${encodeURIComponent(sessionId)}`, "_blank"); };
+$("btnExport").onclick = () => { window.open(`/api/report?session=${encodeURIComponent(sessionId)}`, "_blank"); };
 ($("thresh") as HTMLInputElement).oninput = (ev) => {
   const v = Number((ev.target as HTMLInputElement).value);
   $("threshval").textContent = v.toFixed(2);

@@ -175,16 +175,31 @@ to ask. It also prints:
 Add `--add-people` to confirm every suggested stakeholder, the way a rep
 clicking them would. Use recorded calls to tune the rubrics and thresholds.
 
-## Export
+## Call report
 
-The **⬇ Export** button, or `GET /api/export?session=<id>`, returns a MEDDPICC
-deal review:
-- for each element, its status (COVERED or GAP), the verbatim evidence (with
-  kind, certainty, answer quality, and whether it was confirmed or filed by
-  you), what is still unknown, and the next question
-- the verdict, stakeholders, competition, next step, read-back, and dismissed
-  findings
-- the full snapshot and the annotated transcript
+The **⬇ Report (PDF)** button, or `GET /api/report?session=<id>`, downloads the
+call report as a PDF. It contains:
+- **Summary**: the stage-gate verdict and what it means, which elements are
+  qualified and which are open, the strongest firsthand quote per element, red
+  flags (dodged questions and red-flag answers), what drives the verdict, and the
+  next step that was agreed
+- **MEDDPICC scorecard**: each element's status (Qualified, Almost, Partial,
+  Red flag, Not covered), coverage against the threshold, firsthand vs. total
+  evidence, and the key fact still unknown
+- **Call analysis**: duration, talk split, rep question forms (open, closed,
+  leading, stacked, read-back), how the prospect answered, evidence quality,
+  observations tied to those counts, and read-back results
+- **People** with roles and the four Champion tests, and **Competition** with
+  where each alternative stands and the follow-up to ask
+- **Questions for the next call** for every element that isn't qualified
+- **Evidence by element**: every filed statement with its facts, kind,
+  certainty, and answer quality
+- the full annotated **transcript**
+
+Everything in the report comes from what Jev classified during the call. Quotes
+are the prospect's own words; nothing is generated.
+
+`GET /api/export?session=<id>` still returns the same data as JSON.
 
 ## Cost
 
@@ -210,9 +225,10 @@ src/
   rubrics.ts        MEDDPICC definitions, classification, rubrics, gates, question ladders, option sets
   engine.ts         scoring loops, classification, corrections, stakeholders, competition,
                     next step, read-back, verdict, export
+  report.ts         the PDF call report (pdfkit)
   names.ts          candidate names from a line (Jev decides what each one is)
   jev.ts            Jev client (official SDK)
-  server.ts         Bun.serve: UI, WebSocket sessions, demo/caption/export routes
+  server.ts         Bun.serve: UI, WebSocket sessions, demo/caption/export/report routes
   tts.ts            ElevenLabs demo voices, with a disk cache
   sources/          Whisper bridge, JSONL replay
   cli/              replay harness, TTS cache warmer

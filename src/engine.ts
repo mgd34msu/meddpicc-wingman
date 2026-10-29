@@ -1541,6 +1541,7 @@ export class WingmanEngine {
       stakeholders: snapshot.stakeholders.people,
       competitors: snapshot.competitors,
       nextStep: snapshot.nextStep,
+      economicBuyer: this.economicBuyer(),
       readBack: snapshot.readBack,
       dismissed: this.dismissed,
       snapshot,

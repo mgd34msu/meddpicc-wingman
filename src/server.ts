@@ -4,6 +4,7 @@ import { appendFile, mkdir } from "node:fs/promises";
 import { dirname } from "node:path";
 import { WingmanEngine, type Correction, type LabelRecord } from "./engine";
 import { createDecider } from "./jev";
+import { buildReportPdf } from "./report";
 import { WhisperBridge } from "./sources/whisper";
 import { prewarm, synthesize, ttsAvailable } from "./tts";
 import type { Speaker, Utterance } from "./types";
@@ -149,6 +150,22 @@ const server = Bun.serve<WSData>({
       const s = resolveSession(new URL(req.url));
       if (!s) return Response.json({ error: "no active session" }, { status: 404 });
       return Response.json(s.engine.exportReport());
+    },
+
+    /** the end-of-call report as a PDF */
+    "/api/report": async (req: Request) => {
+      const s = resolveSession(new URL(req.url));
+      if (!s) return new Response("no active session", { status: 404 });
+      const pdf = await buildReportPdf(s.engine.exportReport());
+      const d = new Date();
+      const two = (n: number) => String(n).padStart(2, "0");
+      const stamp = `${d.getFullYear()}${two(d.getMonth() + 1)}${two(d.getDate())}-${two(d.getHours())}${two(d.getMinutes())}`;
+      return new Response(pdf, {
+        headers: {
+          "Content-Type": "application/pdf",
+          "Content-Disposition": `attachment; filename="meddpicc-call-report-${stamp}.pdf"`,
+        },
+      });
     },
 
     /** list of available demo calls */
