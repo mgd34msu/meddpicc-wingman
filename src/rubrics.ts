@@ -471,11 +471,11 @@ export const COMPETITOR_STATUS: Record<string, { desc: string; ask: (name: strin
     ask: () => "What's working well with them today, and what isn't?",
   },
   evaluating: {
-    desc: "actively being evaluated: demos, a trial, or talks in progress",
+    desc: "actively being considered: demos, a trial, or talks in progress — or, for building in-house or doing nothing, the prospect is weighing it as a real option",
     ask: () => "How are you comparing the options you're looking at?",
   },
   preferred: {
-    desc: "preferred or leading: the buyer leans toward it or speaks favorably about it",
+    desc: "preferred or leading: the buyer explicitly leans toward it or speaks favorably about choosing it",
     ask: () => "What do you like about their approach?",
   },
   eliminated: {
