@@ -188,6 +188,9 @@ brief, visual call report:
 - a short read under each chart, then up to three **risks** and **next steps**
 - the annotated transcript as an appendix
 
+Example: [`examples/discovery-call-report.pdf`](examples/discovery-call-report.pdf),
+the full discovery demo call analyzed by Claude through the MCP server.
+
 The summary, the reads and the risks/next steps come from Claude or Codex
 through the MCP server (below). Without that, the report fills them from the
 counts.
