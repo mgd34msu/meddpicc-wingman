@@ -94,6 +94,8 @@ export interface AskItem {
   p: number;
   /** true when the element is over the line but not checked: this question can complete it */
   completes: boolean;
+  /** true when its element is already checked: the question goes deeper on it */
+  covered: boolean;
 }
 
 export interface Stakeholder {

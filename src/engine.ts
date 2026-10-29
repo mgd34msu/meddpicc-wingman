@@ -987,34 +987,35 @@ export class WingmanEngine {
   /**
    * D: candidate next questions — each element's next ladder step, two deep where the talk just was
    * (`depth` overrides that to list every open step, for refreshing questions already on screen).
-   * A checked element is satisfied, so its questions are no longer needed.
+   * A question is no longer needed once the step it asks about is answered; a covered element's
+   * other, unanswered questions stay candidates and compete on importance.
    */
   private askCandidates(depth?: number): Map<string, AskItem> {
     const recentIds = new Set(this.lines.filter((l) => l.speaker !== "rep").slice(-3).map((l) => l.id));
     const out = new Map<string, AskItem>();
     for (const e of this.elements) {
-      if (this.isChecked(e)) continue;
+      const covered = this.isChecked(e);
+      const open = this.openSteps(e);
       // every step answered but still not checked (a gate fact or the probability is short):
       // keep its core question up rather than letting a real gap drop off the panel
-      const open = this.openSteps(e);
-      const steps = open.length ? open : e.def.ladder.slice(0, 1);
+      const steps = open.length || covered ? open : e.def.ladder.slice(0, 1);
       const recent = e.findings.some((f) => recentIds.has(f.lineId));
       // over the line but not checked: answering this completes the element
-      const completes = e.pCov >= this.checkThreshold;
+      const completes = !covered && e.pCov >= this.checkThreshold;
       for (const s of steps.slice(0, depth ?? (recent ? 2 : 1))) {
-        out.set(`${e.def.key}.${s.kind}`, { element: e.def.key, kind: s.kind, text: s.q, p: 0, completes });
+        out.set(`${e.def.key}.${s.kind}`, { element: e.def.key, kind: s.kind, text: s.q, p: 0, completes, covered });
       }
     }
     return out;
   }
 
   /**
-   * how much a question matters for qualifying the deal: completing an element beats any other open
-   * gap; earlier ladder steps beat later ones. Jev's relevance to the current moment only orders
-   * questions within a tier.
+   * how much a question matters for qualifying the deal: completing an element beats an open gap,
+   * which ranks a little above deepening a covered element (relevance to the moment can close that
+   * difference); earlier ladder steps beat later ones
    */
   private askImportance(a: AskItem, rel: number): number {
-    const tier = a.completes ? 3 : 2;
+    const tier = a.completes ? 3 : a.covered ? 2 - CONFIG.askCoveredPenalty : 2;
     const def = ELEMENTS.find((d) => d.key === a.element)!;
     const step = Math.max(0, def.ladder.findIndex((l) => l.kind === a.kind));
     return tier - CONFIG.askStepPenalty * step + CONFIG.askRelevanceWeight * rel;
@@ -1097,11 +1098,11 @@ export class WingmanEngine {
           instructions:
             pre +
             "Which question should the REP ask next? Prefer a natural follow-up that digs deeper into what the PROSPECT just said; " +
-            "otherwise prefer the question that completes an element. Never pick something the prospect just answered.",
+            "otherwise prefer the question that completes an element, then open gaps. Never pick something the prospect just answered.",
           criteria: Object.fromEntries(
             [...ask].map(([id, a]) => [
               id,
-              `"${a.text}" — ${a.completes ? "completes" : "fills open gap in"} ${name(a.element)} (${a.kind.replace(/_/g, " ")})`,
+              `"${a.text}" — ${a.completes ? "completes" : a.covered ? "goes deeper on covered" : "fills open gap in"} ${name(a.element)} (${a.kind.replace(/_/g, " ")})`,
             ]),
           ),
         };

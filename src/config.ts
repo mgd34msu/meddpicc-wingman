@@ -43,6 +43,8 @@ export const CONFIG = {
   askSlots: 3,
   askDwellMs: 10_000,
   askReplaceMargin: 0.3,
+  /** importance a covered element's unanswered question gives up against open gaps elsewhere */
+  askCoveredPenalty: 0.5,
   /** importance lost per ladder step (earlier steps matter more) */
   askStepPenalty: 0.15,
   /** smoothing for Jev's per-pass relevance, and its weight within a tier */
