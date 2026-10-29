@@ -420,6 +420,8 @@ export const QUESTION_FORM: Record<string, string> = {
   closed: "A closed yes/no or short-answer question that does not suggest the answer",
   leading: "A leading question that puts the answer in the buyer's mouth ('So the CFO signs off, right?', 'I assume that costs a lot?')",
   stacked: "Several questions asked at once, so it is unclear which one is being answered",
+  read_back:
+    "A read-back: the rep summarizes several things the buyer said earlier and asks them to confirm it is right",
   not_question: "Not a question at all: a statement, pitch, or pleasantry",
 };
 
@@ -596,9 +598,12 @@ export const nextStepQuestion = (state: string, eb: string | null): string | nul
 /** what happened to one read-back point — options compete, so silence isn't read as agreement */
 export const READ_BACK: Record<string, string> = {
   confirmed:
-    "The rep read it back (in any wording) and the prospect confirmed it as accurate, individually or as part of 'the rest is right'",
-  corrected: "The rep read it back and the prospect corrected, contradicted, or changed it",
-  not_read_back: "The rep did not read this point back, or the prospect has not responded to it yet",
+    "The rep read back the core of it — in any wording, even a shortened version that leaves out details — and the prospect confirmed it as accurate, individually or as part of 'everything else is right'",
+  corrected: "The rep read back the core of it and the prospect corrected, contradicted, or changed it",
+  not_read_back:
+    "Nothing the rep read back covers the core of this point, or the prospect has not responded to it yet",
+  said_during_read_back:
+    "This quote is itself something the prospect said in response to the read-back (such as their correction), not a point the rep read back to them",
 };
 
 // ---------- stage-gate verdict (I) ----------

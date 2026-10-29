@@ -170,8 +170,13 @@ export class WingmanEngine {
   // phase + next step (H), read-back (F)
   private phase: { current: string | null; p: number } = { current: null, p: 0 };
   private wrapUp = false;
-  /** last line id when wrap-up was detected: read-back points come from evidence before it */
+  /**
+   * the rep line where the read-back starts (the latest rep line when wrap-up was detected):
+   * evidence stated before it can be read back; what the prospect says after it is the response
+   */
   private wrapUpLineId = 0;
+  /** the rep line classified as a read-back, once one is seen (overrides the phase-based anchor) */
+  private readBackLineId = 0;
   private nextStep: { state: string; p: number } | null = null;
   private readBack = new Map<string, { findingId: string; status: "pending" | "confirmed" | "corrected" }>();
 
@@ -221,6 +226,7 @@ export class WingmanEngine {
     this.phase = { current: null, p: 0 };
     this.wrapUp = false;
     this.wrapUpLineId = 0;
+    this.readBackLineId = 0;
     this.nextStep = null;
     this.readBack = new Map();
     this.verdict = null;
@@ -456,7 +462,9 @@ export class WingmanEngine {
       const qf = top(res.answers.q_form);
       askedAbout = qe && qe.choice !== "none" && qe.p >= CONFIG.choiceMin ? qe.choice : null;
       const repNote = this.notes.get(repQ.id);
-      if (repNote) repNote.question = { element: askedAbout, form: qf && qf.p >= CONFIG.choiceMin ? qf.choice : null };
+      const form = qf && qf.p >= CONFIG.choiceMin ? qf.choice : null;
+      if (repNote) repNote.question = { element: askedAbout, form };
+      if (form === "read_back") this.markReadBack(repQ.id);
       const an = top(res.answers.answer);
       answer = an && an.choice !== "not_a_reply" && an.p >= CONFIG.choiceMin ? an.choice : null;
       note.answer = answer;
@@ -783,7 +791,7 @@ export class WingmanEngine {
       if (!frozen && !this.isChecked(e)) continue;
       let f = frozen ? this.findFinding(state!.findingId) : undefined;
       if (!frozen) {
-        f = e.findings.filter((x) => x.strong && x.lineId <= this.wrapUpLineId).sort((a, b) => b.p - a.p)[0];
+        f = e.findings.filter((x) => x.strong && x.lineId < this.wrapUpLineId).sort((a, b) => b.p - a.p)[0];
         if (!f) continue;
         if (!state || state.findingId !== f.id) this.readBack.set(e.def.key, { findingId: f.id, status: "pending" });
       }
@@ -792,6 +800,17 @@ export class WingmanEngine {
       points.push({ element: e.def.key, name: e.def.name, findingId: this.readBack.get(e.def.key)!.findingId, quote, status });
     }
     return points;
+  }
+
+  /** the rep read back what they heard: that line anchors the read-back, and the call is wrapping up */
+  private markReadBack(lineId: number) {
+    if (this.readBackLineId) return; // the first read-back anchors it
+    this.readBackLineId = lineId;
+    this.wrapUpLineId = lineId;
+    if (!this.wrapUp) {
+      this.wrapUp = true;
+      this.scheduleFast(); // next tick asks about the agreed next step
+    }
   }
 
   private findFinding(id: string): Finding | undefined {
@@ -808,10 +827,9 @@ export class WingmanEngine {
     // from just before wrap-up began to this line: where the read-back and the prospect's answers are
     const from = Math.max(0, Math.min(idx - CONFIG.followUpContext + 1, wrapIdx - 1), idx - CONFIG.readBackMaxLines + 1);
     const window = this.lines.slice(from, idx + 1);
-    const inWindow = new Set(window.map((l) => l.id));
-    // a point stated inside the window is being said now, not read back
+    // only evidence stated before the read-back began can be confirmed or corrected by it
     const pending = this.readBackPoints().filter(
-      (p) => p.status === "pending" && !inWindow.has(Number(p.findingId.split(":")[0])),
+      (p) => p.status === "pending" && Number(p.findingId.split(":")[0]) < this.wrapUpLineId,
     );
     if (pending.length === 0) return;
     const state = window.map(lineText).join("\n");
@@ -822,7 +840,7 @@ export class WingmanEngine {
     pending.forEach((pt, i) => {
       questions[`rb_${i}`] = {
         type: "choice",
-        instructions: pre + `What happened to this point in the read-back: "${pt.quote}"`,
+        instructions: pre + `What happened to the ${pt.name} point in the read-back? The prospect originally said: "${pt.quote}"`,
         criteria: READ_BACK,
       };
     });
@@ -833,8 +851,9 @@ export class WingmanEngine {
       const outcome = top(res.answers[`rb_${i}`]);
       const rb = this.readBack.get(pt.element);
       const e = this.elements.find((x) => x.def.key === pt.element);
-      if (!rb || !e || !outcome || outcome.p < CONFIG.readBackMin) return;
-      if (outcome.choice === "corrected") {
+      if (!rb || !e || !outcome) return;
+      // a correction discards evidence, so it needs more certainty than a confirmation
+      if (outcome.choice === "corrected" && outcome.p >= CONFIG.readBackCorrectMin) {
         // the prospect's correction replaces the old finding (the correcting line is filed by its own tag call)
         const f = e.findings.find((x) => x.id === pt.findingId);
         if (f) {
@@ -842,7 +861,7 @@ export class WingmanEngine {
           this.dismissed.push({ ...f, element: e.def.key, reason: "corrected by the prospect during read-back" });
         }
         rb.status = "corrected";
-      } else if (outcome.choice === "confirmed") {
+      } else if (outcome.choice === "confirmed" && outcome.p >= CONFIG.readBackConfirmMin) {
         const f = e.findings.find((x) => x.id === pt.findingId);
         if (f) {
           f.confirmed = true;
@@ -870,6 +889,7 @@ export class WingmanEngine {
   private async fastTick() {
     if (this.inFlight) return;
     const hadInterim = this.interim !== null;
+    const seenUpTo = this.lines[this.lines.length - 1]?.id ?? 0;
     const state = this.transcriptText(CONFIG.fastWindowChars, true);
     if (!state.trim()) return;
     const ep = this.epoch;
@@ -881,7 +901,7 @@ export class WingmanEngine {
       const res = await this.decider.ask(state, questions);
       if (ep !== this.epoch) return; // reset happened mid-flight — discard
       // interim text is a transcription guess: show it live, never latch from it
-      this.applyAnswers(res, "fast", !hadInterim, ask);
+      this.applyAnswers(res, "fast", !hadInterim, ask, seenUpTo);
       this.lastError = null;
     } finally {
       this.inFlight = false;
@@ -977,7 +997,13 @@ export class WingmanEngine {
     return { questions, ask };
   }
 
-  private applyAnswers(res: JevResponse, pass: "fast" | "sweep", latch = true, ask?: Map<string, AskItem>) {
+  private applyAnswers(
+    res: JevResponse,
+    pass: "fast" | "sweep",
+    latch = true,
+    ask?: Map<string, AskItem>,
+    seenUpTo = Number.MAX_SAFE_INTEGER,
+  ) {
     this.charge(res);
 
     for (const e of this.elements) {
@@ -1011,7 +1037,11 @@ export class WingmanEngine {
       this.phase = { current: ph.choice, p: ph.probabilities[ph.choice] ?? 0 };
       if (latch && !this.wrapUp && (ph.probabilities.wrap_up ?? 0) >= CONFIG.wrapUpMin) {
         this.wrapUp = true;
-        this.wrapUpLineId = this.lines[this.lines.length - 1]?.id ?? 0;
+        // the phase was judged on the transcript as it stood when this pass started
+        if (!this.readBackLineId) {
+          const lastRep = [...this.lines].reverse().find((l) => l.speaker === "rep" && l.id <= seenUpTo);
+          this.wrapUpLineId = lastRep?.id ?? this.lines[this.lines.length - 1]?.id ?? 0;
+        }
         this.scheduleFast(); // next tick asks about the agreed next step
         const lastReply = [...this.lines].reverse().find((l) => l.speaker !== "rep");
         if (lastReply) {

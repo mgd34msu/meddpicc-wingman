@@ -37,8 +37,10 @@ export const CONFIG = {
   competitorMin: 0.6,
   /** P(wrap_up) at which the call is treated as wrapping up (latches) */
   wrapUpMin: 0.6,
-  /** read-back Choice probability at which a point counts as confirmed or corrected */
-  readBackMin: 0.6,
+  /** read-back Choice probability at which a point counts as confirmed */
+  readBackConfirmMin: 0.6,
+  /** a correction discards the old finding, so it needs more certainty */
+  readBackCorrectMin: 0.8,
   /** lines of context for read-back and competitor-status checks */
   followUpContext: 6,
   /** most lines a read-back check looks back over */
