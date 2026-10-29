@@ -34,9 +34,10 @@ export interface ElementDef {
    * depth ladder of curated discovery questions, in the order MEDDPICC digs
    * (e.g. Pain: problem → impact → cost → cost of inaction); each step seeks one
    * evidence kind and is filled once firsthand evidence of that kind exists, or of a
-   * kind that presupposes it (`impliedBy`: naming who signs off identifies the buyer)
+   * kind that presupposes it (`impliedBy`: naming who signs off identifies the buyer), or
+   * once the step's fact is established (`fact`)
    */
-  ladder: { kind: string; q: string; impliedBy?: string[] }[];
+  ladder: { kind: string; q: string; impliedBy?: string[]; fact?: string }[];
 }
 
 const PREAMBLE =
@@ -87,8 +88,8 @@ export const ELEMENTS: ElementDef[] = [
         "no measurable goal: they can't or don't quantify success, or only want things vaguely 'better' — a qualification gap",
     },
     ladder: [
-      { kind: "target", q: "If this works, what number changes 6–12 months from now?" },
-      { kind: "kpi", q: "How will you measure whether this was a success — and who looks at that number?" },
+      { kind: "target", q: "If this works, what number changes 6–12 months from now?", fact: "metrics_target" },
+      { kind: "kpi", q: "How will you measure whether this was a success — and who looks at that number?", fact: "metrics_kpi" },
       { kind: "value", q: "What is hitting that number worth to the business?" },
     ],
   },
@@ -126,9 +127,9 @@ export const ELEMENTS: ElementDef[] = [
         "budget owner unknown or avoided: not sure who signs off, 'we'd figure that out later', or the contact isn't involved in budget decisions — a qualification gap",
     },
     ladder: [
-      { kind: "identified", q: "Whose budget would this come out of?", impliedBy: ["authority", "access"] },
+      { kind: "identified", q: "Whose budget would this come out of?", fact: "eb_named", impliedBy: ["authority", "access"] },
       { kind: "authority", q: "Does that sign-off sit with them alone, or does it go higher above a certain amount?" },
-      { kind: "access", q: "Could we get them into the next conversation?" },
+      { kind: "access", q: "Could we get them into the next conversation?", fact: "eb_access" },
     ],
   },
   {
@@ -166,8 +167,8 @@ export const ELEMENTS: ElementDef[] = [
         "no clear requirements: anything would do, 'if it's good it's good', or they can't say what matters — a qualification gap",
     },
     ladder: [
-      { kind: "requirement", q: "Any hard requirements — security, integrations, compliance?" },
-      { kind: "evaluation", q: "How will you compare the options — is there a scorecard or a proof-of-concept?" },
+      { kind: "requirement", q: "Any hard requirements — security, integrations, compliance?", fact: "dc_musthaves" },
+      { kind: "evaluation", q: "How will you compare the options — is there a scorecard or a proof-of-concept?", fact: "dc_formal" },
     ],
   },
   {
@@ -210,8 +211,8 @@ export const ELEMENTS: ElementDef[] = [
     ladder: [
       { kind: "stakeholders", q: "Who else weighs in before a decision gets made?", impliedBy: ["steps"] },
       { kind: "steps", q: "Walk me through what happens between now and a signed decision." },
-      { kind: "timeline", q: "When do you need a decision made by?", impliedBy: ["compelling_event"] },
-      { kind: "compelling_event", q: "Is there an event driving that date — a renewal, an audit, a launch?" },
+      { kind: "timeline", q: "When do you need a decision made by?", fact: "dp_timeline", impliedBy: ["compelling_event"] },
+      { kind: "compelling_event", q: "Is there an event driving that date — a renewal, an audit, a launch?", fact: "dp_event" },
     ],
   },
   {
@@ -251,8 +252,8 @@ export const ELEMENTS: ElementDef[] = [
     },
     ladder: [
       { kind: "procurement_legal", q: "Once you pick a vendor, what do procurement and legal look like?" },
-      { kind: "security_review", q: "Does a security review apply to a purchase like this?" },
-      { kind: "duration", q: "How long did contracting take on your last purchase like this?" },
+      { kind: "security_review", q: "Does a security review apply to a purchase like this?", fact: "pp_security" },
+      { kind: "duration", q: "How long did contracting take on your last purchase like this?", fact: "pp_duration" },
     ],
   },
   {
@@ -298,9 +299,9 @@ export const ELEMENTS: ElementDef[] = [
     ladder: [
       { kind: "problem", q: "What's not working today?", impliedBy: ["impact", "quantified_cost", "workaround", "cost_of_inaction"] },
       { kind: "impact", q: "Who feels that most, and how does it show up?" },
-      { kind: "quantified_cost", q: "What does that cost you — in hours, dollars, or errors?" },
-      { kind: "cost_of_inaction", q: "What happens if nothing changes this year?" },
-      { kind: "trigger", q: "What made you take this call now?" },
+      { kind: "quantified_cost", q: "What does that cost you — in hours, dollars, or errors?", fact: "pain_quantified" },
+      { kind: "cost_of_inaction", q: "What happens if nothing changes this year?", fact: "pain_cost_of_nothing" },
+      { kind: "trigger", q: "What made you take this call now?", fact: "pain_trigger" },
       { kind: "workaround", q: "How are you handling it today?" },
     ],
   },
@@ -341,9 +342,9 @@ export const ELEMENTS: ElementDef[] = [
         "noncommittal contact: only agrees to receive information, casually promises to 'mention it', defers involving anyone, or shows no stake or influence — a qualification gap",
     },
     ladder: [
-      { kind: "stake", q: "What would solving this mean for you personally?" },
+      { kind: "stake", q: "What would solving this mean for you personally?", fact: "champ_stake" },
       { kind: "influence", q: "Who listens to you on this internally — how have purchases like this gone before?" },
-      { kind: "commitment", q: "Would you be willing to set up time with the other stakeholders?" },
+      { kind: "commitment", q: "Would you be willing to set up time with the other stakeholders?", fact: "champ_action" },
     ],
   },
   {
@@ -384,8 +385,8 @@ export const ELEMENTS: ElementDef[] = [
         "denies or deflects alternatives: not looking at anyone, just gathering info — a qualification gap",
     },
     ladder: [
-      { kind: "vendor", q: "Are you looking at other options for this?", impliedBy: ["status", "internal_build", "incumbent_status_quo"] },
-      { kind: "status", q: "Where are you with the other options — demos, trials?" },
+      { kind: "vendor", q: "Are you looking at other options for this?", fact: "comp_named", impliedBy: ["status", "internal_build", "incumbent_status_quo"] },
+      { kind: "status", q: "Where are you with the other options — demos, trials?", fact: "comp_status" },
       { kind: "internal_build", q: "Is building it in-house on the table?" },
       { kind: "incumbent_status_quo", q: "What happens if you stick with what you have today?" },
     ],

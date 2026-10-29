@@ -977,10 +977,15 @@ export class WingmanEngine {
 
   // ---------- question building & answer application ----------
 
-  /** a ladder step is filled once firsthand evidence of its kind, or of a kind that presupposes it, exists */
+  /**
+   * a ladder step is answered once firsthand evidence of its kind (or of a kind that presupposes it)
+   * exists, or once the fact it asks about is established
+   */
   private openSteps(e: ElementRuntime) {
     return e.def.ladder.filter(
-      (s) => !e.findings.some((f) => f.strong && (f.kind === s.kind || (f.kind !== null && s.impliedBy?.includes(f.kind)))),
+      (s) =>
+        !(s.fact && (e.facts.get(s.fact) ?? 0) >= CONFIG.factThreshold) &&
+        !e.findings.some((f) => f.strong && (f.kind === s.kind || (f.kind !== null && s.impliedBy?.includes(f.kind)))),
     );
   }
 
@@ -1002,8 +1007,12 @@ export class WingmanEngine {
       const recent = e.findings.some((f) => recentIds.has(f.lineId));
       // over the line but not checked: answering this completes the element
       const completes = !covered && e.pCov >= this.checkThreshold;
-      for (const s of steps.slice(0, depth ?? (recent ? 2 : 1))) {
-        out.set(`${e.def.key}.${s.kind}`, { element: e.def.key, kind: s.kind, text: s.q, p: 0, completes, covered });
+      // an open gap offers its next two questions; a covered element one (two while it's the topic)
+      for (const s of steps.slice(0, depth ?? (!covered || recent ? 2 : 1))) {
+        const item: AskItem = { element: e.def.key, kind: s.kind, text: s.q, p: 0, completes, covered };
+        // a covered element with plenty of evidence doesn't need more digging
+        if (this.askBase(item) < CONFIG.askMinImportance) continue;
+        out.set(`${e.def.key}.${s.kind}`, item);
       }
     }
     return out;
@@ -1015,15 +1024,53 @@ export class WingmanEngine {
    * difference); earlier ladder steps beat later ones
    */
   private askImportance(a: AskItem, rel: number): number {
-    const tier = a.completes ? 3 : a.covered ? 2 - CONFIG.askCoveredPenalty : 2;
-    const def = ELEMENTS.find((d) => d.key === a.element)!;
-    const step = Math.max(0, def.ladder.findIndex((l) => l.kind === a.kind));
-    return tier - CONFIG.askStepPenalty * step + CONFIG.askRelevanceWeight * rel;
+    return this.askBase(a) + CONFIG.askRelevanceWeight * rel;
   }
 
   /**
-   * keep the panel readable: a question stays in its slot until it's answered (no longer a candidate)
-   * or a clearly more important one displaces it — never within its dwell time
+   * importance before relevance to the moment: a covered element's deeper questions lose value
+   * with every piece of firsthand evidence it already has (Pain with four findings needs no more)
+   */
+  private askBase(a: AskItem): number {
+    const e = this.elements.find((x) => x.def.key === a.element)!;
+    const strong = e.findings.filter((f) => f.strong).length;
+    const tier = a.completes
+      ? 3
+      : a.covered
+        ? 2 - CONFIG.askCoveredPenalty - CONFIG.askEvidenceDecay * Math.max(0, strong - 1)
+        : 2;
+    const step = Math.max(0, e.def.ladder.findIndex((l) => l.kind === a.kind));
+    return tier - CONFIG.askStepPenalty * step;
+  }
+
+  /**
+   * the panel reads top-down by importance; positions only swap when the gap is clear, so they
+   * don't jitter, and a newcomer goes in at its rank
+   */
+  private orderAsk() {
+    for (let pass = 0; pass < this.askSlots.length; pass++) {
+      let swapped = false;
+      for (let i = 0; i + 1 < this.askSlots.length; i++) {
+        const [a, b] = [this.askSlots[i], this.askSlots[i + 1]];
+        if (b.importance > a.importance + CONFIG.askReplaceMargin) {
+          this.askSlots[i] = b;
+          this.askSlots[i + 1] = a;
+          swapped = true;
+        }
+      }
+      if (!swapped) break;
+    }
+  }
+
+  private insertAsk(slot: AskItem & { id: string; importance: number; since: number }) {
+    const at = this.askSlots.findIndex((s) => slot.importance > s.importance);
+    if (at === -1) this.askSlots.push(slot);
+    else this.askSlots.splice(at, 0, slot);
+  }
+
+  /**
+   * keep the panel readable: a question stays until it's answered or no longer needed, or a clearly
+   * more important one displaces the least important — never within its dwell time
    */
   private updateAsk(cands: Map<string, AskItem>, probs: Record<string, number> | null) {
     // questions on screen but not offered this pass decay toward zero relevance too
@@ -1053,18 +1100,20 @@ export class WingmanEngine {
       [...scored.values()]
         .filter((c) => open.has(c.id) && !this.askSlots.some((s) => s.id === c.id))
         .sort((a, b) => b.importance - a.importance);
-    // fill free slots with the most important waiting questions
+    this.orderAsk();
+    // fill free slots with the most important waiting questions, each at its rank
     for (const c of waiting()) {
       if (this.askSlots.length >= CONFIG.askSlots) break;
-      this.askSlots.push({ ...c, since: now });
+      this.insertAsk({ ...c, since: now });
     }
-    // displace the least important settled slot only for a clearly more important question
+    // displace the least important settled question only for a clearly more important one
     for (const c of waiting()) {
       const settled = this.askSlots.filter((s) => now - s.since >= CONFIG.askDwellMs);
       if (settled.length === 0) break;
       const weakest = settled.reduce((a, b) => (b.importance < a.importance ? b : a));
       if (c.importance < weakest.importance + CONFIG.askReplaceMargin) break;
-      this.askSlots[this.askSlots.indexOf(weakest)] = { ...c, since: now };
+      this.askSlots.splice(this.askSlots.indexOf(weakest), 1);
+      this.insertAsk({ ...c, since: now });
     }
   }
 

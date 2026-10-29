@@ -45,6 +45,10 @@ export const CONFIG = {
   askReplaceMargin: 0.3,
   /** importance a covered element's unanswered question gives up against open gaps elsewhere */
   askCoveredPenalty: 0.5,
+  /** ...and per firsthand finding beyond its first (well-evidenced elements need no more digging) */
+  askEvidenceDecay: 0.25,
+  /** below this importance (before relevance) a question isn't needed and isn't shown */
+  askMinImportance: 1.0,
   /** importance lost per ladder step (earlier steps matter more) */
   askStepPenalty: 0.15,
   /** smoothing for Jev's per-pass relevance, and its weight within a tier */

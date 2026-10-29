@@ -59,13 +59,17 @@ Three layers feed one latching scorecard:
   MEDDPICC digs (Pain: problem → impact → cost → cost of doing nothing;
   Economic Buyer: named → authority → access). Up to three questions are
   shown, and the panel is built to be readable during a call:
-  - a question stays in its slot until what it asks about is answered (by
-    the prospect directly, or by deeper evidence that implies it), or a
-    clearly more important question is waiting (never within its first 10
-    seconds);
+  - the panel reads top-down by importance; a new, clearly more important
+    question goes in at its rank and the least important drops off the
+    bottom (never within its first 10 seconds);
+  - a question leaves as soon as what it asks about is answered (by the
+    prospect directly, by deeper evidence that implies it, or by its fact
+    being established) or it's no longer needed;
   - importance: a question that completes an element (one question from ✓)
-    beats an open gap, which ranks a little above going deeper on a covered
-    element; earlier ladder steps beat later ones;
+    beats an open gap, which beats going deeper on a covered element; a
+    covered element's deeper questions lose importance with each piece of
+    firsthand evidence it already has, and drop out once it has plenty;
+    earlier ladder steps beat later ones;
   - Jev's sense of what fits the current moment, smoothed over several passes,
     adjusts that ranking only slightly, so a passing remark can't push out a
     more important question.

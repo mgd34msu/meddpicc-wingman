@@ -129,7 +129,6 @@ function render(snap: Snapshot, transcript: Line[]) {
 
   // transcript pane: what Jev made of each line; prospect lines can be filed by hand
   const tr = $("transcript");
-  const atBottom = tr.scrollTop + tr.clientHeight >= tr.scrollHeight - 40;
   tr.innerHTML =
     transcript.map((u) => {
       const tags: string[] = [];
@@ -149,7 +148,6 @@ function render(snap: Snapshot, transcript: Line[]) {
       }</span>${canFile ? `<button class="ibtn file" data-act="file" data-line="${u.id}" title="File this line as evidence">＋</button>` : ""}</div>`;
     }).join("") +
     (localInterim ? `<div class="u" id="interim">${esc(localInterim)}</div>` : "");
-  if (atBottom) tr.scrollTop = tr.scrollHeight;
 
   // stage-gate verdict
   const v = snap.verdict;
@@ -270,7 +268,18 @@ function render(snap: Snapshot, transcript: Line[]) {
   // threshold control reflects server state
   ($("thresh") as HTMLInputElement).value = String(snap.checkThreshold);
   $("threshval").textContent = snap.checkThreshold.toFixed(2);
+
+  // follow the conversation after everything is drawn (the wrap-up and ask-next panels resize the
+  // transcript pane), unless the rep has scrolled up to read
+  if (followTranscript) tr.scrollTop = tr.scrollHeight;
 }
+
+/** true unless the rep scrolled the transcript up themselves */
+let followTranscript = true;
+$("transcript").addEventListener("scroll", () => {
+  const tr = $("transcript");
+  followTranscript = tr.scrollTop + tr.clientHeight >= tr.scrollHeight - 40;
+});
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]!));
 const shortFact = (id: string) => id.split("_").slice(1).join(" ");
