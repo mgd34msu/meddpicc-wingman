@@ -20,6 +20,7 @@ import {
   VERDICT,
   COMPETING_ROLES,
   vendorRole,
+  competitorQuestion,
   nextStepOptions,
   nextStepQuestion,
   type ElementDef,
@@ -1207,7 +1208,7 @@ export class WingmanEngine {
       name: r.name,
       status: r.status,
       p: round2(r.p),
-      question: (COMPETITOR_STATUS[r.status] ?? COMPETITOR_STATUS.unclear).ask(r.name),
+      question: competitorQuestion(r.name, r.status),
       quote: r.quote,
     }));
     return {

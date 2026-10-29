@@ -494,7 +494,31 @@ export const COMPETITOR_STATUS: Record<string, { desc: string; ask: (name: strin
 
 /** built-in alternatives that have no vendor name */
 export const INTERNAL_BUILD = "Internal build";
-export const STATUS_QUO = "Status quo";
+export const STATUS_QUO = "Status quo (do nothing)";
+
+/** follow-ups for the built-in alternatives — vendor questions ("their approach") don't fit them */
+const BUILTIN_ASK: Record<string, Record<string, string>> = {
+  [STATUS_QUO]: {
+    incumbent: "What does sticking with the current process cost you over the next year?",
+    evaluating: "What happens if you keep things as they are?",
+    preferred: "What would have to be true for changing this to be worth it?",
+    eliminated: "What made staying as-is a non-option?",
+    price_check: "What would make the switch worth the cost?",
+    unclear: "What happens if you change nothing?",
+  },
+  [INTERNAL_BUILD]: {
+    incumbent: "How much time goes into maintaining what you built today?",
+    evaluating: "Who would build and maintain it, and what else would they not be doing?",
+    preferred: "What makes building it yourselves more attractive?",
+    eliminated: "What ruled out building it yourselves?",
+    price_check: "How does the cost of building compare, once maintenance is included?",
+    unclear: "Is building it yourselves a real option?",
+  },
+};
+
+/** the follow-up to ask about one alternative, given where it stands */
+export const competitorQuestion = (name: string, status: string): string =>
+  BUILTIN_ASK[name]?.[status] ?? (COMPETITOR_STATUS[status] ?? COMPETITOR_STATUS.unclear).ask(name);
 
 /** C: a person's role in this buying decision */
 export const STAKEHOLDER_ROLE: Record<string, string> = {
