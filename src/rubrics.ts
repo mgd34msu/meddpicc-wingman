@@ -450,9 +450,9 @@ export const ENTITY_TYPE: Record<string, string> = {
  */
 export const vendorRole = (n: string): Record<string, string> => ({
   alternative: `${n} is a competing vendor or product the prospect is evaluating or considering instead of us`,
-  incumbent: `${n} is what they use today for the specific problem this purchase solves, and this purchase would replace it`,
+  incumbent: `${n} is what they use today for the specific problem this purchase solves, and the prospect ties it to that problem (the system or contract this would replace) — appearing in a list of tools the team uses day to day does not count`,
   integration_or_platform: `${n} is a system the new solution must work with, or a platform they would build an in-house solution on`,
-  unrelated: `${n} does a different job than this purchase (for example sales, chat, email, or accounting) and would not be replaced by it, or only the rep mentioned it`,
+  unrelated: `${n} does a different job than this purchase, or is only named in a list of tools the team uses without being tied to this problem, or only the rep mentioned it`,
 });
 
 /** vendor roles that make a named vendor competition */
@@ -462,7 +462,7 @@ export const COMPETING_ROLES = new Set(["alternative", "incumbent"]);
 export const BUILD_CHECK =
   "The PROSPECT says they or their team are considering building this themselves in-house instead of buying";
 export const STATUS_QUO_CHECK =
-  "The PROSPECT says they may keep their current setup or do nothing instead of buying: 'it works', 'staying put', 'nothing's forcing our hand', 'we'd only consider it if…'";
+  "The PROSPECT explicitly names keeping their current setup or doing nothing as an option they are weighing against buying (for example 'there's a case for sticking with what we have'). Low urgency, a lack of pain, or not looking at vendors is NOT this — those are pain and timeline gaps";
 
 /** G: where an alternative stands in the evaluation, each with the follow-up to ask */
 export const COMPETITOR_STATUS: Record<string, { desc: string; ask: (name: string) => string }> = {
