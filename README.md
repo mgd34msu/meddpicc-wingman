@@ -177,28 +177,20 @@ clicking them would. Use recorded calls to tune the rubrics and thresholds.
 
 ## Call report
 
-The **⬇ Report (PDF)** button, or `GET /api/report?session=<id>`, downloads the
-call report as a PDF. It contains:
-- **Summary**: the stage-gate verdict and what it means, which elements are
-  qualified and which are open, the strongest firsthand quote per element, red
-  flags (dodged questions and red-flag answers), what drives the verdict, and the
-  next step that was agreed
-- **MEDDPICC scorecard**: each element's status (Qualified, Almost, Partial,
-  Red flag, Not covered), coverage against the threshold, firsthand vs. total
-  evidence, and the key fact still unknown
-- **Call analysis**: duration, talk split, rep question forms (open, closed,
-  leading, stacked, read-back), how the prospect answered, evidence quality,
-  observations tied to those counts, and read-back results
-- **People** with roles and the four Champion tests, and **Competition** with
-  where each alternative stands and the follow-up to ask
-- **Questions for the next call** for every element that isn't qualified
-- **Evidence by element**: every filed statement with its facts, kind,
-  certainty, and answer quality
-- the full annotated **transcript**
+The **⬇ Report (PDF)** button, or `GET /api/report?session=<id>`, downloads a
+brief, visual call report:
+- the stage-gate verdict and a two-to-three-sentence **summary**
+- **MEDDPICC over the call**: each element's status, with every piece of
+  evidence plotted on the call timeline (qualifying, weak, red flag / dodged)
+- **Conversation**: talk split, rep question forms, how the prospect answered
+- **People**: roles and the four Champion tests; **Competition**: where each
+  alternative stands
+- a short read under each chart, then up to three **risks** and **next steps**
+- the annotated transcript as an appendix
 
-The **Summary** and **Call analysis** prose comes from Claude or Codex through
-the MCP server (below). Jev only classifies, so without that the report holds
-Jev's scoring and quotes, and the Call analysis section says how to add it.
+The summary, the reads and the risks/next steps come from Claude or Codex
+through the MCP server (below). Without that, the report fills them from the
+counts.
 
 `GET /api/export?session=<id>` still returns the same data as JSON.
 
@@ -212,7 +204,7 @@ back, and the PDF report includes it.
 |---|---|
 | `list_calls` | calls in memory, newest first, with verdict and whether an analysis exists |
 | `get_call` | the annotated transcript, evidence per element, facts, verdict, people, competition, next step, read-back, metrics |
-| `submit_analysis` | stores the summary, titled sections, risks, next steps, and rep coaching |
+| `submit_analysis` | stores the brief summary, a short read per chart, and up to three risks and next steps |
 | `save_report` | saves the PDF (default `~/Downloads`) |
 
 There is also an `analyze_call` prompt. With no session given, every tool uses the most recent call.

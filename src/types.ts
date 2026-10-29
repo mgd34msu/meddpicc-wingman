@@ -146,13 +146,13 @@ export interface Verdict {
 export interface CallAnalysis {
   /** who wrote it, e.g. "Claude" or "Codex" */
   author: string;
-  /** executive summary, plain paragraphs */
+  /** brief summary: two or three sentences */
   summary: string;
-  /** titled analysis sections, e.g. "Pain", "Buying process", "Rep performance" */
-  sections: { title: string; body: string }[];
+  /** the short read under each report visual */
+  captions: { meddpicc?: string; conversation?: string; people?: string; competition?: string };
+  /** at most three each */
   risks: string[];
   nextSteps: string[];
-  coaching: string[];
   /** epoch ms */
   receivedAt: number;
 }

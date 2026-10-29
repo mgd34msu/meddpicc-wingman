@@ -100,32 +100,27 @@ function findSession(url: URL): { id: string; s: Session } | null {
 
 const str = (v: unknown, max: number) => (typeof v === "string" && v.trim() && v.length <= max ? v.trim() : null);
 const strList = (v: unknown) =>
-  v === undefined ? [] : Array.isArray(v) && v.length <= 12 && v.every((x) => str(x, 600)) ? (v as string[]).map((x) => x.trim()) : null;
+  v === undefined ? [] : Array.isArray(v) && v.length <= 3 && v.every((x) => str(x, 200)) ? (v as string[]).map((x) => x.trim()) : null;
+const CAPTIONS = ["meddpicc", "conversation", "people", "competition"] as const;
 
 /** a written analysis from an MCP client, validated */
 function parseAnalysis(b: any): CallAnalysis | string {
   if (!b || typeof b !== "object") return "body must be a JSON object";
   const author = str(b.author, 40);
-  const summary = str(b.summary, 5000);
+  const summary = str(b.summary, 600);
   if (!author) return "author is required (at most 40 characters)";
-  if (!summary) return "summary is required (at most 5000 characters)";
-  const sections = b.sections ?? [];
-  if (!Array.isArray(sections) || sections.length > 12 || !sections.every((x: any) => str(x?.title, 120) && str(x?.body, 6000))) {
-    return "sections must be at most 12 items of { title (≤120 chars), body (≤6000 chars) }";
+  if (!summary) return "summary is required: two or three sentences, at most 600 characters";
+  const captions: CallAnalysis["captions"] = {};
+  for (const k of CAPTIONS) {
+    if (b.captions?.[k] === undefined) continue;
+    const c = str(b.captions[k], 280);
+    if (!c) return `captions.${k} must be at most 280 characters`;
+    captions[k] = c;
   }
   const risks = strList(b.risks);
   const nextSteps = strList(b.nextSteps);
-  const coaching = strList(b.coaching);
-  if (!risks || !nextSteps || !coaching) return "risks, nextSteps and coaching must be lists of at most 12 strings (≤600 chars each)";
-  return {
-    author,
-    summary,
-    sections: sections.map((x: any) => ({ title: x.title.trim(), body: x.body.trim() })),
-    risks,
-    nextSteps,
-    coaching,
-    receivedAt: Date.now(),
-  };
+  if (!risks || !nextSteps) return "risks and nextSteps must be lists of at most 3 strings (≤200 chars each)";
+  return { author, summary, captions, risks, nextSteps, receivedAt: Date.now() };
 }
 
 // reap sessions with no open sockets after 30 minutes idle
