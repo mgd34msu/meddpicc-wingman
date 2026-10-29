@@ -107,7 +107,7 @@ for (const p of snap.stakeholders.people) {
 if (snap.stakeholders.candidates.length) console.log(`  suggested: ${snap.stakeholders.candidates.join(", ")}`);
 
 console.log("\n— Competition —");
-for (const c of snap.competitors) console.log(`  ${c.name}: ${c.status} (${(c.p * 100).toFixed(0)}%) → ask "${c.question}"`);
+for (const c of snap.competitors) console.log(`  ${c.name}: ${c.label} (${(c.p * 100).toFixed(0)}%) → ask "${c.question}"`);
 if (!snap.competitors.length) console.log("  none named by the prospect");
 
 console.log("\n— Wrap-up —");

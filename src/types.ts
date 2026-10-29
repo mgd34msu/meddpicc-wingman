@@ -110,6 +110,8 @@ export interface Stakeholder {
 export interface Competitor {
   name: string;
   status: string;
+  /** the status as worded for display ("on the table" for doing nothing) */
+  label: string;
   p: number;
   question: string;
   /** latest prospect line about it */

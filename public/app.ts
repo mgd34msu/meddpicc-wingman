@@ -15,7 +15,7 @@ interface ElementSnapshot {
 }
 interface AskItem { element: string; kind: string; text: string; p: number; deepens: boolean }
 interface Stakeholder { name: string; contact: boolean; role: string | null; roleP: number; tests: Record<string, number>; mentions: number }
-interface Competitor { name: string; status: string; p: number; question: string; quote: string }
+interface Competitor { name: string; status: string; label: string; p: number; question: string; quote: string }
 interface ReadBackPoint { element: string; name: string; findingId: string; quote: string; status: string }
 interface Verdict {
   verdict: string; p: number; probabilities: Record<string, number>;
@@ -227,7 +227,7 @@ function render(snap: Snapshot, transcript: Line[]) {
   // alternatives (G)
   $("competitors").innerHTML = `<h3>Competition</h3>${snap.competitors.length
     ? snap.competitors.map((c) => `<div class="rival"><div class="row"><span class="nm">${esc(c.name)}</span>
-        <span class="role">${esc(label(c.status))}${c.p ? ` ${(c.p * 100).toFixed(0)}%` : ""}</span></div>
+        <span class="role">${esc(c.label)}${c.p ? ` ${(c.p * 100).toFixed(0)}%` : ""}</span></div>
         <div class="sub">“${esc(c.quote.length > 110 ? c.quote.slice(0, 110) + "…" : c.quote)}”</div>
         <div class="ask">Ask: ${esc(c.question)}</div></div>`).join("")
     : `<div class="sub">No alternative named by the prospect yet.</div>`}`;

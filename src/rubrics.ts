@@ -516,6 +516,20 @@ const BUILTIN_ASK: Record<string, Record<string, string>> = {
   },
 };
 
+/** how a status reads for the built-ins, where vendor wording ("evaluating") doesn't fit */
+const BUILTIN_LABEL: Record<string, string> = {
+  incumbent: "current approach",
+  evaluating: "on the table",
+  preferred: "preferred",
+  eliminated: "ruled out",
+  price_check: "cost benchmark",
+  unclear: "unclear",
+};
+
+/** the status as shown for one alternative */
+export const competitorStatusLabel = (name: string, status: string): string =>
+  BUILTIN_ASK[name] ? (BUILTIN_LABEL[status] ?? status) : status.replace(/_/g, " ");
+
 /** the follow-up to ask about one alternative, given where it stands */
 export const competitorQuestion = (name: string, status: string): string =>
   BUILTIN_ASK[name]?.[status] ?? (COMPETITOR_STATUS[status] ?? COMPETITOR_STATUS.unclear).ask(name);

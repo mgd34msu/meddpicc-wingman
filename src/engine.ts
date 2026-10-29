@@ -21,6 +21,7 @@ import {
   COMPETING_ROLES,
   vendorRole,
   competitorQuestion,
+  competitorStatusLabel,
   nextStepOptions,
   nextStepQuestion,
   type ElementDef,
@@ -1225,6 +1226,7 @@ export class WingmanEngine {
     const competitors: Competitor[] = this.rivals.map((r) => ({
       name: r.name,
       status: r.status,
+      label: competitorStatusLabel(r.name, r.status),
       p: round2(r.p),
       question: competitorQuestion(r.name, r.status),
       quote: r.quote,
