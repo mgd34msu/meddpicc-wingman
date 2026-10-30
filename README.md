@@ -8,6 +8,13 @@ generation. It checks off an element once there is evidence for it, files each
 prospect statement under the element it supports, and tells the rep what to ask
 next.
 
+[![The full discovery demo call at the end: 7 of 8 elements checked, verdict Advance](docs/media/wingman-end-of-call.png)](docs/media/discovery-call-demo.mp4)
+
+▶ **[Watch the full discovery demo call](docs/media/discovery-call-demo.mp4)**
+(2:57, with audio). The 7/8 demo call plays through the live engine: the
+transcript on the left with the next questions to ask, and the scorecard,
+evidence and stage-gate verdict on the right.
+
 | | Element | Counts as evidence |
 |---|---|---|
 | **M** | Metrics | a quantified target outcome or KPI the buyer will judge success by (not every number on the call) |
@@ -152,6 +159,8 @@ four:
 | Adversarial: vague + decoys | `examples/adversarial-call.jsonl` | evasive answers and decoy keywords; nothing should check |
 | Adversarial: hollow | `examples/hollow-call.jsonl` | an enthusiastic prospect who commits to nothing; nothing should check |
 
+![One minute into the full discovery demo: Pain and Metrics checked, verdict Needs discovery, Champion one question from a check](docs/media/wingman-mid-call.png)
+
 With `ELEVENLABS_API_KEY` set, both sides are voiced (Eric as the rep, Sarah as
 the prospect). Interim text streams in while each line plays, the way live STT
 does, and the engine only gets the final line once its audio finishes. Clips are
@@ -190,6 +199,8 @@ brief, visual call report:
 
 Example: [`examples/discovery-call-report.pdf`](examples/discovery-call-report.pdf),
 the full discovery demo call analyzed by Claude through the MCP server.
+
+<a href="examples/discovery-call-report.pdf"><img src="docs/media/report-page-1.png" width="600" alt="Page 1 of the example call report: summary, MEDDPICC over the call, conversation"></a>
 
 The summary, the reads and the risks/next steps come from Claude or Codex
 through the MCP server (below). Without that, the report fills them from the
@@ -262,5 +273,6 @@ src/
   sources/          Whisper bridge, JSONL replay
   cli/              replay harness, TTS cache warmer
 public/             UI (index.html + app.ts, bundled by Bun)
-examples/           demo/eval calls (JSONL)
+examples/           demo/eval calls (JSONL), example call report (PDF)
+docs/media/         README screenshots and the demo call video
 ```
